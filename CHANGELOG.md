@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.0...pola-mcp-app-v0.1.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* lead through Polar's form for a key, step by step ([6505d7f](https://github.com/chenhunghan/pola-mcp-app/commit/6505d7f802aceb72a9aa1fb9513d6177125d2ff5))
+
 ## 0.1.0 (2026-12-25)
 
 
