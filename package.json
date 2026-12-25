@@ -1,6 +1,6 @@
 {
   "name": "pola-mcp-app",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Unofficial MCP server for the data of your own Polar watch: ask Claude, ChatGPT or another AI assistant about your sleep, Nightly Recharge, workouts, steps, heart rate and training load. Read-only. Runs on your own computer or your own Cloudflare Worker.",
   "keywords": [

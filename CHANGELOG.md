@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.1...pola-mcp-app-v0.2.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* say where Polar asks for the kinds of data ([7665011](https://github.com/chenhunghan/pola-mcp-app/commit/7665011c71450befd3cf324bbc449b9f9a8af421))
+
 ## [0.2.1](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.0...pola-mcp-app-v0.2.1) (2026-12-25)
 
 
