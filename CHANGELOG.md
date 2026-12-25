@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.1...pola-mcp-app-v0.1.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* read Nightly Recharge, activity, temperature and plans in the form Polar really sends ([ccd44f1](https://github.com/chenhunghan/pola-mcp-app/commit/ccd44f13e8a719d4e27f92f1f326eea02b4c3b1a))
+
 ## [0.1.1](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.0...pola-mcp-app-v0.1.1) (2026-12-25)
 
 
