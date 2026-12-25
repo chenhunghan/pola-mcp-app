@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (2026-12-25)
+
+
+### Features
+
+* ask an AI assistant about your Polar watch ([9e49d8b](https://github.com/chenhunghan/pola-mcp-app/commit/9e49d8b730f902eed671927c9595c9266f56e31e))
+
+
+### Bug Fixes
+
+* keep the page's address free on Linux too ([49e6703](https://github.com/chenhunghan/pola-mcp-app/commit/49e67039a63af1a35f800490f8e05c25ec60df5a))
