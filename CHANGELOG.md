@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.0...pola-mcp-app-v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* a refusal counts as soon as it begins, also when the rest is lost ([#5](https://github.com/chenhunghan/pola-mcp-app/issues/5)) ([2050eb1](https://github.com/chenhunghan/pola-mcp-app/commit/2050eb1b1e4e5ca8a4deedc49f78f54083860c61))
+
 ## [0.2.0](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.2...pola-mcp-app-v0.2.0) (2026-12-25)
 
 
