@@ -50,9 +50,9 @@ Your key and PIN are entered only on the program's own pages. No tool takes them
 Everything is in `~/.pola-mcp-app` (another folder with `POLA_MCP_APP_DIR`), mode 700, files mode 600: `data.sqlite`, `key` and `lock`.
 
 - What's kept is encrypted (AES-256-GCM) with the key beside it. So this protects a copy of the one file, not against someone who can read the whole folder, such as another program you run.
-- The pages for connecting are at `http://localhost:47318`, which only this computer reaches, and only while they're needed: at most an hour after the last use. Their address holds a random secret, so another website can't open them. Someone else who uses this computer at the same time may see that address among its running programs at the moment when the browser opens. A request under another name than `localhost:47318` is refused.
+- The pages for connecting are at `http://localhost:27318`, which only this computer reaches, and only while they're needed: at most an hour after the last use. Their address holds a random secret, so another website can't open them. Someone else who uses this computer at the same time may see that address among its running programs at the moment when the browser opens. A request under another name than `localhost:27318` is refused.
 - The way back from Polar has no such secret, because Polar compares the address. A one-time code of 256 bits lets it in, once, within 10 minutes. The page after that leads on to the others.
-- Another program on your computer could take port 47318 before this one does. Then the page doesn't open here, and says so. If you're asked for your key on a page that you didn't open, close it.
+- Another program on your computer could take port 27318 before this one does. Then the page doesn't open here, and says so. If you're asked for your key on a page that you didn't open, close it.
 
 ## On Cloudflare
 

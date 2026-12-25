@@ -152,7 +152,7 @@ test.each([
 
 test("on a person's own computer", async () => {
   const h = await here({ connected: false, now: Date.now() });
-  const connect = new Connect(h.setup, () => undefined, 47_900 + (process.pid % 90));
+  const connect = new Connect(h.setup, () => undefined, 26_100 + (process.pid % 900));
   later(() => connect.close());
   const { context, errors, connects } = await person(h.fake, { locale: "en-US" });
   const page = await context.newPage();

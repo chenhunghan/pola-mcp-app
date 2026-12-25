@@ -10,8 +10,8 @@ import { heading } from "./support/server.js";
 import { seePage } from "./support/pages.js";
 import { later } from "./support/setup.js";
 
-/** Another one for each test: 47318 is for the program itself */
-let next = 48_000 + (process.pid % 1000) * 10;
+/** Another one for each test: 27318 is for the program itself */
+let next = 20_000 + (process.pid % 600) * 10;
 async function pages(o: Parameters<typeof here>[0] = { connected: false }) {
   const h = await here({ now: Date.now(), ...o });
   const opened: string[] = [];

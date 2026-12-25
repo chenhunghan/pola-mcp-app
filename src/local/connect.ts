@@ -14,8 +14,11 @@ import { Tell } from "../tell.js";
 import { POLAR_WORDS } from "../words.js";
 import { type Ask, serve, type Web } from "./web.js";
 
-/** Always the same one: Polar compares the address to come back to exactly */
-export const PORT = 47318;
+/**
+ * Always the same one: Polar compares the address to come back to exactly.
+ * Below 32768: from there on, Linux gives ports to programs that connect somewhere.
+ */
+export const PORT = 27318;
 const MINUTE = 60_000;
 /** Getting a key takes a while. As long after each use of the pages */
 const OPEN_MS = 60 * MINUTE;

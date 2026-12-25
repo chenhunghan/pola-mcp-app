@@ -13,7 +13,7 @@ import { Store } from "../../src/store.js";
 import type { Profile } from "../emulator/person.js";
 import { FakePolar } from "../emulator/polar.js";
 
-export const BACK = "http://localhost:47318/polar/back";
+export const BACK = "http://localhost:27318/polar/back";
 export const SECRET = "a secret of at least 32 characters, only for tests";
 /** A Friday afternoon in winter */
 export const FRIDAY = Date.parse("2026-12-25T14:05:00+02:00");
@@ -63,7 +63,7 @@ export async function here({ profile = "full" as Profile, now = FRIDAY, zone = "
   const setup = new Setup(polar);
   if (connected) await connect(setup, fake, zone);
   const [mine, its] = InMemoryTransport.createLinkedPair();
-  await createServer(polar, async () => "The page: http://localhost:47318/").connect(its);
+  await createServer(polar, async () => "The page: http://localhost:27318/").connect(its);
   const client = new Client({ name: "test", version: "1" });
   await client.connect(mine);
   const raw = async (tool: string, args: Record<string, unknown> = {}) => {

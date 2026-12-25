@@ -35,7 +35,7 @@ describe("an assistant", () => {
     expect(await call(client, "watch_sleep")).toMatch(/isn't connected on this computer/);
     expect(await call(client, "watch_connection")).toMatch(/A page has opened in the person's browser/);
     const person = await at.person();
-    expect(person.first.origin).toBe("http://localhost:47318");
+    expect(person.first.origin).toBe("http://localhost:27318");
     // Another assistant's page can't open meanwhile, and says so
     expect(await call(await at.assistant(), "watch_connection")).toMatch(/isn't connected(.|\n)*already in use/);
     expect(heading(await person.connects())).toBe(POLAR_WORDS.en.doneTitle);
