@@ -152,7 +152,7 @@ What your assistant has already read stays in its chat history.
 
 - **Polar shows an error about the address:** the address in your key at Polar must be exactly the one that the page shows. A key can have several.
 - **Something is missing that's in the Flow app:** has the watch synced? Ask your assistant whether Polar is connected: it says what you didn't allow. Connect again to allow it.
-- **You connected before version 0.2:** what you had goes on working. To add the diary and the other new kinds, connect again on the page. If Polar says no, your key doesn't allow them yet: allow all kinds of data for it at [admin.polaraccesslink.com](https://admin.polaraccesslink.com), or go on with the basics.
+- **You connected before version 0.2:** what you had goes on working. To add the diary and the other new kinds, connect again on the page, and tick them all when Polar asks. If Polar shows an error instead, see that all three kinds of data are ticked for your key at [admin.polaraccesslink.com](https://admin.polaraccesslink.com), or go on with the basics.
 - **"Polar asks to wait":** it was asked too often. It goes on by itself at the time that's said.
 - **"Polar has ended the sign-in":** connect again on the page. Your key is still there.
 - **The page can't open on your computer:** another assistant has it open already. Finish there, or close that assistant.

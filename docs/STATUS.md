@@ -4,6 +4,7 @@
 
 - **Seen with data:** signing in, devices, sleep, workouts, Nightly Recharge, activity with steps, and skin temperature.
 - **Answered, without data:** planned workouts ("none", which was right), heart rate and tests.
+- **All 17 kinds of data were granted** with 0.2.1, after connecting again.
 - **Not tried yet,** all of it since 0.2: the diary, saved workouts and routes, single beats, when the watch was worn, asleep or awake, the settings, sport profiles, subscription, syncs and faults, and the details of a night, a workout and a Nightly Recharge that came with them.
 
 Polar wraps some lists otherwise than documented. Since 0.1.2 the program finds them by their records' fields, which works on the real service. How exactly they're wrapped isn't known.

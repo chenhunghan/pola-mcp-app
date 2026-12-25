@@ -89,7 +89,7 @@ describe("a sign-in from before these", () => {
     const page = async (h: Here) => (await polarPages(h.setup, { path: "", query: new URLSearchParams(), form: undefined, language: "en", to: (path) => `/${path}`, back: BACK, zone: undefined, inside: true })).text();
     const h = await here({ connected: false });
     await connect(h.setup, h.fake, undefined, {}, true);
-    expect(await page(h)).toMatch(/Not included: diary, .* and more\. Allow them for your key, then connect again\./);
+    expect(await page(h)).toMatch(/Not included: diary, .* and more\. Tick everything for your key, then connect again\./);
     expect((await h.raw("watch_diary")).text).toContain(`it has to be allowed for their key at ${ADMIN} first, and then they connect again`);
     // One from before 0.2 doesn't say what it asked for, and its key may allow all
     const { asked: _, ...before } = h.store.get("signIn")!;
