@@ -46,3 +46,6 @@ export const MOST_BYTES = 10 * 1024 * 1024;
 /** A whole day of beats, each a record of its own */
 export const LARGE_BYTES = 2 * MOST_BYTES;
 export const tooLarge = (most: number): string => `an answer over ${most / 1024 / 1024} MB`;
+
+/** “Too many requests” is one as soon as it begins, also when the rest is lost: Polar mustn't be asked again in spite of it. */
+export const isNo = (status: number): boolean => status === 429;
