@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.chenhunghan/pola-mcp-app",
+  "title": "Pola: your Polar watch data (unofficial, read-only)",
+  "description": "Unofficial: your own Polar watch's sleep, recovery, workouts and steps. Read-only. You run it.",
+  "repository": {
+    "url": "https://github.com/chenhunghan/pola-mcp-app",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/chenhunghan/pola-mcp-app#readme",
+  "version": "0.0.0"
+}

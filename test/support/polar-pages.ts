@@ -1,0 +1,87 @@
+/** Every page about Polar, once: on Cloudflare and on a person's own computer, which show the same ones. */
+import { expect } from "vitest";
+import type { Language } from "../../src/html.js";
+import { POLAR_WORDS } from "../../src/words.js";
+import type { FakePolar } from "../emulator/polar.js";
+import type { seePage } from "./pages.js";
+
+type See = (res: Response | Promise<Response>, title: string, options?: Parameters<typeof seePage>[3], status?: number) => Promise<string>;
+
+export async function everyPolarPage(o: {
+  fake: FakePolar;
+  language: Language;
+  back: string;
+  see: See;
+  get: (path: string) => Promise<Response>;
+  send: (form: Record<string, string>) => Promise<Response>;
+  /** Comes back from Polar, up to the page that stays */
+  returns: (address: string) => Promise<Response>;
+}): Promise<void> {
+  const { fake, see, get, send } = o;
+  const w = POLAR_WORDS[o.language];
+  // The names on Polar's own form are its own
+  const named = { technical: true };
+  const key = await see(get(""), w.keyTitle, { ...named, words: 60 });
+  for (const text of ["My assistant", "Reads my own Polar data for my own AI assistant.", o.back]) expect(key).toContain(`data-copy="${text}"`);
+  expect(await see(get("?show=have"), w.haveOne, named)).toContain(o.back);
+  // Without a key there's nothing to go on with
+  await see(get("?show=connect"), w.keyTitle, { ...named, words: 60 });
+  expect((await get("go")).status).toBe(303);
+  await see(get("?show=paste"), w.pasteTitle, named);
+  const wrong = await see(send({ action: "keys", id: "with a space", secret: "do-not-show" }), w.pasteTitle, { ...named, words: 50 }, 400);
+  expect(wrong).not.toContain("do-not-show");
+
+  const { id, secret } = fake.register(o.back);
+  const saved = await send({ action: "keys", id, secret });
+  expect([saved.status, saved.headers.get("Location")]).toEqual([303, expect.stringContaining("show=connect")]);
+  const connect = await see(get(""), w.connectTitle, { words: 70 });
+  expect(connect).not.toContain(secret);
+  expect(await see(get("?show=address"), w.addressError, named)).toContain(o.back);
+
+  const starts = async () => (await get("go")).headers.get("Location")!;
+  await see(o.returns(fake.allowAt(await starts(), { no: true })), w.noTitle);
+  await see(o.returns(fake.allowAt(await starts(), { error: "invalid_scope" })), w.scopeTitle, {}, 409);
+  await see(o.returns(fake.allowAt(await starts(), { error: "server_error" })), w.failedTitle, {}, 409);
+  const late = new URL(fake.allowAt(await starts()));
+  late.searchParams.set("code", "another");
+  await see(o.returns(late.href), w.lateTitle, {}, 409);
+  fake.apps.get(id)!.secret = "changed";
+  await see(o.returns(fake.allowAt(await starts())), w.keysTitle, named, 409);
+  fake.apps.get(id)!.secret = secret;
+  fake.instead = () => "hang up";
+  await see(o.returns(fake.allowAt(await starts())), w.silentTitle, {}, 502);
+  fake.instead = () => undefined;
+  const during = fake.allowAt(await starts());
+  fake.instead = async () => void (await send({ action: "keys", id, secret }));
+  // The new key has ended the attempt, so there's nothing to show of it
+  await see(o.returns(during), w.nothingTitle, {}, 409);
+  fake.instead = () => undefined;
+
+  const back = fake.allowAt(await starts(), { without: ["sleep:read", "tests:read"] });
+  const done = await see(o.returns(back), w.doneTitle);
+  expect(done).toContain(w.notAllowed(`${w.kinds.sleep}, ${w.kinds.tests}`).replace("'", "&#39;"));
+  for (const hidden of [secret, new URL(back).searchParams.get("code")!, new URL(back).searchParams.get("state")!]) expect(done).not.toContain(hidden);
+  // The same address again only says it again
+  await see(o.returns(back), w.doneTitle);
+  await see(o.returns(back.replace(/state=[^&]+/, "state=another")), w.nothingTitle, {}, 409);
+
+  await see(get(""), w.doneTitle, { words: 50 });
+  await see(get("?show=disconnect"), w.disconnectTitle);
+  await see(send({ action: "disconnect" }), w.disconnected);
+  await see(get(""), w.connectTitle, { words: 70 });
+  fake.instead = () => ({ status: 429, headers: { "Retry-After": "600" } });
+  await see(o.returns(fake.allowAt(await starts())), w.busyTitle, {}, 429);
+  fake.instead = () => undefined;
+  await see(get("go"), w.busyTitle, {}, 429);
+  await see(get("?show=delete"), w.deleteTitle);
+  await see(send({ action: "delete" }), w.deleted, { ...named, words: 50 });
+  await see(get(""), w.keyTitle, { ...named, words: 60 });
+}
+
+/** Words of the other language, which a page that isn't all translated would have */
+export const OTHER: Record<Language, RegExp> = { en: /\b(ja|sivu|avain|yhdist\w+|sinun|tämä|Polarin)\b/i, fi: /\b(the|your|you|this|page|again|and)\b/i };
+/** What we say ourselves: without other apps' buttons, and texts to copy */
+export const ownWords = (html: string): string =>
+  html
+    .replace(/<head>[\s\S]*?<\/head>|<script>[\s\S]*?<\/script>|<b>[\s\S]*?<\/b>|<dl class="rows">[\s\S]*?<\/dl>|<p class="say">https?:[\s\S]*?<\/p>|<p class="say">Connect my[\s\S]*?<\/p>/g, " ")
+    .replace(/<[^>]+>/g, " ");

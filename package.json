@@ -1,0 +1,79 @@
+{
+  "name": "pola-mcp-app",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Unofficial MCP server for the data of your own Polar watch: ask Claude, ChatGPT or another AI assistant about your sleep, Nightly Recharge, workouts, steps, heart rate and training load. Read-only. Runs on your own computer or your own Cloudflare Worker.",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "polar",
+    "polar-flow",
+    "sleep",
+    "nightly-recharge",
+    "training-load",
+    "heart-rate",
+    "fitness",
+    "sports-watch",
+    "self-hosted",
+    "claude",
+    "chatgpt"
+  ],
+  "homepage": "https://github.com/chenhunghan/pola-mcp-app#readme",
+  "bugs": "https://github.com/chenhunghan/pola-mcp-app/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chenhunghan/pola-mcp-app.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "pola-mcp-app": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "node scripts/update-bootstrap.mjs && wrangler deploy --var \"UPDATES_OFF:$(node scripts/update-bootstrap.mjs --var)\"",
+    "check": "tsc",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "build:check": "wrangler deploy --dry-run --outdir .wrangler/check",
+    "build:local": "node scripts/build.mjs",
+    "connect": "npm run -s build:local && node dist/index.js connect",
+    "probe": "npm run -s build:local && node dist/index.js probe"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@types/node": "26.6.12",
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
+    "oxlint": "1.99.0",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0",
+    "zod": "4.6.7"
+  },
+  "allowScripts": {
+    "workerd@1.20261217.1": true
+  },
+  "cloudflare": {
+    "bindings": {
+      "OAUTH_KV": {
+        "description": "Leave as-is: Cloudflare creates this automatically for sign-in."
+      },
+      "OWNER_PIN": {
+        "description": "The only thing you need to enter. Choose a new PIN only you know, at least 4 characters; a longer one is safer. Not one you use elsewhere. You enter it when you connect Polar or an AI assistant. Valitse uusi PIN-koodi, vähintään 4 merkkiä."
+      }
+    }
+  }
+}

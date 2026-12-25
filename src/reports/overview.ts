@@ -1,0 +1,98 @@
+import { addDays, longDay, shortDay, weekday } from "../days.js";
+import { type Call, NotAllowed } from "../polar/client.js";
+import { eachDay, failedLine, lines, number, oddLine, sumOf } from "../say.js";
+import { Tell } from "../tell.js";
+import { activityOf, soFar } from "./activity.js";
+import { hrv, level, LONGEST as RECHARGE_DAYS, recharges } from "./recharge.js";
+import { averages, LONGEST as SLEEP_DAYS, nightsOf, shortNight, sleepDays } from "./sleep.js";
+import { bySport, Sports, totals, workouts } from "./workouts.js";
+
+// In one request each, with tomorrow: a traveller's watch can be a day ahead
+
+/** Lines about one kind of data. `none`: Polar has nothing, for a reason that nobody knows */
+type Told = { lines: string[]; none?: true };
+
+const nothing = (what: string, when: string, odd: number): Told => (odd ? { lines: [`${what}: nothing that could be read ${when}.`, oddLine(odd) ?? ""] } : { lines: [`${what}: none ${when}.`], none: true });
+
+async function sleep(call: Call, days: number): Promise<Told> {
+  const { today } = call;
+  const { items: all, odd } = await sleepDays(call, addDays(today, 2 - SLEEP_DAYS), addDays(today, 1));
+  const [newest] = all;
+  if (!newest) return nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
+  const wanted = all.filter((day) => day > addDays(today, -days));
+  const late = newest < today && (odd ? `Sleep: the newest night that could be read is to ${shortDay(newest, today)}.` : `Sleep: no night to ${shortDay(today, today)} yet, the newest is to ${shortDay(newest, today)}.`);
+  // Without one in these days, the newest there is
+  const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
+  const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, night: t.got.nights[0] }] : []));
+  const told = nights.map(({ day, night }) => `${days === 1 && day === today ? "Sleep" : `Night to ${shortDay(day, today)}`}: ${night ? shortNight(night) : "Polar gave no details"}.`);
+  const known = nights.flatMap(({ night }) => night ?? []);
+  const missing = days - wanted.length;
+  return { lines: [late, ...told, days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(tried.reduce((sum, t) => sum + ("got" in t ? t.got.odd : 0), odd))].filter((l) => l !== undefined && l !== false) };
+}
+
+async function recharge(call: Call, days: number): Promise<Told> {
+  const { today } = call;
+  const { items, odd } = await recharges(call, addDays(today, 2 - RECHARGE_DAYS), addDays(today, 1));
+  const [newest] = items;
+  if (!newest) return nothing("Nightly Recharge", `in the last ${RECHARGE_DAYS - 1} days`, odd);
+  const wanted = items.filter((r) => r.day > addDays(today, -days));
+  if (days > 1 && wanted.length) return { lines: [`Nightly Recharge: ${wanted.map((r) => `${shortDay(r.day, today)} ${[level(r), hrv(r)].filter(Boolean).join(", ")}`).join("; ")}.`, oddLine(odd) ?? ""] };
+  return { lines: [`Nightly Recharge${newest.day < today ? ` for ${shortDay(newest.day, today)}, the newest${odd ? " that could be read" : ""}` : ""}: ${[`${level(newest)}.`, hrv(newest) && `${hrv(newest)}.`].filter(Boolean).join(" ")}`, oddLine(odd) ?? ""] };
+}
+
+async function training(call: Call, days: number): Promise<Told> {
+  const { today } = call;
+  const { items, odd } = await workouts(call, addDays(today, -27), addDays(today, 1));
+  if (!items.length) return nothing("Workouts", "in the last 28 days", odd);
+  const recent = items.filter((w) => w.day > addDays(today, -7));
+  const before = items.filter((w) => w.day <= addDays(today, -7));
+  const { sum, without } = sumOf(before.map((w) => w.load));
+  const earlier = !before.length ? "none" : sum === undefined ? "training load not known" : `training load ${number(sum / 3)} a week${without ? ` (${without} of ${before.length} without a value)` : ""}`;
+  const sports = days > 1 && recent.length ? await Sports.of(call) : undefined;
+  return { lines: [`Workouts, last 7 days: ${recent.length ? `${recent.length}, ${totals(recent, { metres: days > 1 })}` : "none"}. The three weeks before: ${earlier}.`, sports ? `Sports: ${bySport(recent, sports)}.` : "", sports?.note ?? "", oddLine(odd) ?? ""] };
+}
+
+async function activity(call: Call): Promise<Told> {
+  const { today } = call;
+  const tried = await eachDay([today, addDays(today, -1)], (day) => activityOf(call, day));
+  let odd = 0;
+  const told = tried.flatMap((t) => {
+    if (!("got" in t)) return [];
+    odd += t.got.odd;
+    const devices = (t.got.active?.devices ?? []).filter((d) => d.steps !== undefined);
+    const which = t.day === today ? "today" : "yesterday";
+    if (!devices.length) return [`${t.got.odd ? "nothing that could be read" : "none"} for ${which}`];
+    const until = devices.length === 1 && devices[0] && soFar(devices[0], t.day, call);
+    const counts = devices.map((d) => number(d.steps ?? 0)).join(" and ");
+    return [`${counts}${t.day === today ? " so far today" : " yesterday"}${until ? ` until ${until}` : ""}${devices.length > 1 ? ` (${devices.length} devices, maybe the same steps)` : ""}`];
+  });
+  const none = told.some((line) => line.startsWith("none"));
+  return { lines: [`Steps: ${told.join(", ")}.`, failedLine(tried, today) ?? "", oddLine(odd) ?? ""], ...(none && { none }) };
+}
+
+export async function overviewReport(call: Call, days: number): Promise<string> {
+  const { today } = call;
+  const kinds = [["Sleep", sleep], ["Nightly Recharge", recharge], ["Workouts", training], ["Steps", activity]] as const;
+  const tried = await Promise.all(
+    kinds.map(async ([name, of]): Promise<{ name: string; told?: Told; failed?: Tell }> => {
+      try {
+        return { name, told: await of(call, days) };
+      } catch (err) {
+        if (!(err instanceof Tell)) throw err;
+        return { name, failed: err };
+      }
+    }),
+  );
+  const failed = tried.flatMap((t) => (t.failed ? [{ name: t.name, err: t.failed }] : []));
+  const why = new Set(failed.map((f) => f.err.message));
+  if (failed.length === tried.length && why.size === 1) throw failed[0]!.err;
+  const refused = failed.filter((f) => f.err instanceof NotAllowed).map((f) => f.name);
+  const others = [...new Set(failed.filter((f) => !(f.err instanceof NotAllowed)).map((f) => f.err.message))];
+  return lines(
+    `${weekday(today)} ${longDay(today, today)} ${today.slice(0, 4)}`,
+    ...tried.flatMap((t) => t.told?.lines ?? []),
+    tried.some((t) => t.told?.none) && "Where there's none, either the watch wasn't worn or synced, or it doesn't measure it. Polar doesn't say which.",
+    refused.length > 0 && `Not allowed at Polar: ${refused.join(", ")}. The person can connect again to allow it.`,
+    ...others.map((message) => `Couldn't be loaded: ${failed.filter((f) => f.err.message === message).map((f) => f.name).join(", ")}. ${message}`),
+  );
+}

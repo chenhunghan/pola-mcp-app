@@ -1,0 +1,92 @@
+/**
+ * What an answer looks like, without what it says. It's meant to be shown to
+ * someone who helps with this program, so a health value, a name, a date or an
+ * id must never come through, not even as the name of a field.
+ */
+import { isObject } from "./polar/read.js";
+
+/** Words of the names of Polar's fields, from its public documentation. Any other is covered. */
+const FIELDS = new Set(
+  `above active activities activity aerobic age alarm all altitude amplitude anaerobic analysis ans application archived arrival ascent asleep at auto automatic average avg background baseline battery benefit birthday
+  blood bpm breathing broadcasting cadence calculation calibration calories carbo cardio category celsius change changes class cm color comments completed contact continuity continuous contraction cooldown count counter
+  created criterion cycle cycles cycling daily data date day days decline deep default delta demand depth deregistered descent description deviation device devices distance done down downhill duration durations ecg
+  editable efficiency elapsed end error evaluation event events exercise exercises external factor fat favorite features feedback feeling firmware fitness flight from functional goal gps group guidance hardware heart
+  height higher hill hills hour hr hrv hypnogram id identifier idx in inactivity incline increase index indicator information infos initial intensity interpretation interruptions interval jump jumps kg kilo kmh lap laps
+  last latitude leg length level light limit load localized location long longitude low lower lt max maximum mean measurement measurements message met meters mets millis milliseconds min minimum minutes model modified
+  month movement ms muscle mv n name names new night nightly non normalized note number offline offset offsets on or original orthostatic other out own oxygen parent pause peaks per perceived percent percentage
+  performance period phase phases physical points pool pools power previous product program pros protein pulse quality ran rate rating recharge recommendation recording recovery ref reference refresh region registered
+  registration relaxation relevant rem repeat report reset resistance respiration resting result results rmssd rounds route routes rpe rr rri rt running sales sample samples score sd sec seconds secs segment sensor
+  serialization session sessions sets setting settings sex short sleep sleeps snooze solidity source span speed split splits spo sport sports sprint stand standup start state statistics status steady step steps stop
+  strength stress stroke strokes style styles sub sum supine supported swimming swolf swum tap target temperature test tests threshold time times timestamp timezone tip total training transit transition trigger type
+  typical units unknown up uphill upper user uuid value values variability variant variation version view vitality vo wake walking warmup way weekly weight workout year zone zones`.trim().split(/\s+/),
+);
+const safeName = (name: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name.replace(/[A-Z]?[a-z]+|[A-Z]+|\d+/g, (word) => (FIELDS.has(word.toLowerCase()) ? word : "?")) : "?");
+
+/** A list's length says something about the person, so only about how long it is. */
+export const about = (n: number): string => (n === 0 ? "none" : n === 1 ? "one" : n < 10 ? "a few" : n < 100 ? "tens" : "hundreds or more");
+
+interface Shape {
+  kinds: Set<string>;
+  objects: number;
+  fields: Map<string, { shape: Shape; times: number }>;
+  lengths: number[];
+  items: Shape | undefined;
+}
+const empty = (): Shape => ({ kinds: new Set(), objects: 0, fields: new Map(), lengths: [], items: undefined });
+
+function kindOf(value: unknown): string {
+  if (typeof value === "boolean") return "yes/no";
+  if (typeof value === "number") return "number";
+  if (typeof value !== "string") return "nothing";
+  if (!value.trim()) return "empty text";
+  // A code such as SLEEP_RATING_SLEPT_WELL is a health value too
+  if (/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$/.test(value)) return "code";
+  if (/^\d{4}-\d{2}-\d{2}[\dT:.Z+ -]*$/.test(value)) return `date "${value.replace(/\.\d+/, ".0").replace(/\d/g, "0")}"`;
+  if (/^\d+(\.\d+)?s$/.test(value)) return "text: seconds";
+  if (/^-?\d+(\.\d+)?$/.test(value)) return "text: number";
+  return value.length > 100 ? "long text" : "text";
+}
+
+function add(shape: Shape, value: unknown): void {
+  if (Array.isArray(value)) {
+    shape.lengths.push(value.length);
+    shape.items ??= empty();
+    for (const item of value) add(shape.items, item);
+  } else if (isObject(value)) {
+    shape.objects++;
+    for (const [own, field] of Object.entries(value)) {
+      const name = safeName(own);
+      const before = shape.fields.get(name) ?? { shape: empty(), times: 0 };
+      before.times++;
+      add(before.shape, field);
+      shape.fields.set(name, before);
+    }
+  } else shape.kinds.add(kindOf(value));
+}
+
+function print(shape: Shape, indent: string, lines: string[]): string {
+  const kinds = [...shape.kinds].sort();
+  const parts = kinds.length > 10 ? [...kinds.slice(0, 10), "…"] : kinds;
+  if (shape.lengths.length) {
+    const inner = shape.items ?? empty();
+    const [least, most] = [shape.lengths.reduce((a, b) => Math.min(a, b)), shape.lengths.reduce((a, b) => Math.max(a, b))].map(about);
+    parts.push(`list of ${least === most ? most : `${least} to ${most}`}${inner.kinds.size || inner.objects || inner.lengths.length ? `: ${print(inner, indent, lines)}` : ""}`);
+  }
+  if (shape.objects) {
+    parts.push("fields");
+    for (const [name, { shape: field, times }] of shape.fields) {
+      const at = lines.push("") - 1;
+      lines[at] = `${indent}${name}${times === shape.objects ? "" : " (not always)"}: ${print(field, `${indent}  `, lines)}`;
+    }
+  }
+  return parts.join(" or ") || "nothing";
+}
+
+/** Names of fields and kinds of values. */
+export function shapeOf(value: unknown): string[] {
+  const shape = empty();
+  add(shape, value);
+  const lines: string[] = [];
+  const top = print(shape, "    ", lines);
+  return [`  ${top}`, ...lines];
+}
