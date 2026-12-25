@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.2...pola-mcp-app-v0.2.0) (2026-12-25)
+
+
+### Features
+
+* the diary, body values, HRV of any stretch, when the watch was worn, saved workouts and failed syncs ([51f694b](https://github.com/chenhunghan/pola-mcp-app/commit/51f694ba386d291413e8c4c59e2bbaaedc8b4de5))
+
 ## [0.1.2](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.1.1...pola-mcp-app-v0.1.2) (2026-12-25)
 
 
