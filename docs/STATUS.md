@@ -1,6 +1,6 @@
 # Status
 
-**Built from documents, tested against an imitation. Never tried on a real account.** (December 2026)
+**Built from documents, tested against an imitation. Tried by one person, with a Polar Ignite 3, on 25 December 2026:** signing in, sleep, workouts and the device work. Nightly Recharge, activity, temperature and planned workouts came in another form than documented; since 0.1.2 the program finds them by their fields, which hasn't been tried yet. Heart rate and tests had no data.
 
 ## Guesses
 

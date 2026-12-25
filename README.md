@@ -40,7 +40,7 @@ It only reads: it can't change anything in your Polar account.
 
 ## What it can't
 
-- **What may not work yet.** It was built from Polar's public documents and tested against an imitation. **Nobody has tried it with a real watch yet.** [What's still a guess](docs/STATUS.md)
+- **What may not work yet.** It was built from Polar's public documents. One person has tried it, with a Polar Ignite 3: sleep and workouts work. **Nightly Recharge, steps, temperature and planned workouts haven't been seen working yet.** [What's still a guess](docs/STATUS.md)
 - **Only what your watch has sent to Polar Flow.** Today's data comes when the watch has synced. An answer says when something wasn't recorded, wasn't allowed, or couldn't be loaded.
 - **Not everything in the Flow app:** cardio load status, SleepWise and maps of your routes aren't there.
 - **One Polar account** for each copy of this program.

@@ -135,6 +135,35 @@ describe("a part fails", () => {
       expect(text, tool).not.toMatch(/Polar has no|: none/);
     }
   });
+  test("a list is found by its records, whatever Polar puts around it", async () => {
+    const usual = await here();
+    const inner = (body: Record<string, unknown>): unknown => {
+      let at: unknown = body;
+      while (typeof at === "object" && at !== null && !Array.isArray(at)) at = Object.values(at)[0];
+      return at ?? [];
+    };
+    const wraps: ((list: unknown) => unknown)[] = [(l) => l, (l) => ({ results: l }), (l) => ({ data: { some_name: l } })];
+    for (const wrap of wraps) {
+      const h = await here();
+      const give = h.fake.answer.bind(h.fake);
+      h.fake.answer = async (r) => {
+        const reply = await give(r);
+        return typeof reply === "string" || (reply.status ?? 200) !== 200 || /devices|token/.test(r.path) ? reply : { ...reply, body: JSON.stringify(wrap(inner(JSON.parse(reply.body ?? "{}")))) };
+      };
+      for (const [tool, args] of QUESTIONS.filter(([tool]) => tool !== "watch_connection")) expect(await h.ask(tool, args), `${tool} ${JSON.stringify(wrap([]))}`).toBe(await usual.ask(tool, args));
+    }
+  });
+  test("an answer that isn't known says which names came, and no value", async () => {
+    const h = await here();
+    h.fake.instead = (r) => (/recharge/.test(r.path) ? { status: 200, body: JSON.stringify({ status: "GOOD", "2026-12-24": 41, nights: [{ hrv: 41, note: "secret words" }] }) } : undefined);
+    const { text, error } = await h.raw("watch_recharge");
+    expect(error).toBe(true);
+    expect(text).toContain("an answer without nightlyRechargeResults: {status, ?, nights [{hrv, note}]}");
+    expect(text).not.toMatch(/41|2026|GOOD|secret/);
+    // Two lists that fit: which one isn't known
+    h.fake.instead = () => ({ status: 200, body: JSON.stringify({ a_list: [{ sleepResultDate: "2026-12-24" }], b_list: [{ sleepResultDate: "2026-12-24" }] }) });
+    expect((await h.raw("watch_recharge")).text).toContain("an answer without");
+  });
   test("a few records that can't be read: said, and their days aren't called empty", async () => {
     const odd = { a: 1 };
     const h = await having((d) => {

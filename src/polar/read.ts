@@ -79,25 +79,49 @@ export interface Found<T> {
   odd: number;
 }
 
+/** Names of fields and kinds of things, three deep: enough to see what's different, with no value. A name that could be a value, such as a day, is covered. */
+export function outline(value: unknown, deep = 3): string {
+  if (Array.isArray(value)) return value.length ? `[${outline(value[0], deep)}]` : "[]";
+  if (!isObject(value)) return value === null ? "null" : typeof value;
+  const names = Object.keys(value);
+  const said = names.slice(0, 12).map((name) => {
+    const inner = value[name];
+    return `${/^[a-z][A-Za-z_]{1,40}$/.test(name) ? name : "?"}${typeof inner === "object" && inner !== null && deep > 1 ? ` ${outline(inner, deep - 1)}` : ""}`;
+  });
+  return `{${said.join(", ")}${names.length > 12 ? ", …" : ""}}`;
+}
+const unlike = (what: string, answer: unknown): Unexpected => {
+  const looks = outline(answer);
+  return new Unexpected(what, looks.length > 400 ? `${looks.slice(0, 400)}…` : looks);
+};
+const isNothing = (value: unknown): boolean => value === undefined || value === null || (typeof value === "object" && Object.values(value).every(isNothing));
+/** Every list, a few levels down, with a record that has this field */
+function listsWith(own: string, value: unknown, deep = 4): unknown[][] {
+  if (typeof value !== "object" || value === null || deep === 0) return [];
+  if (Array.isArray(value) && value.some((row) => isObject(row) && own in row)) return [value];
+  return Object.values(value).flatMap((inner) => listsWith(own, inner, deep - 1));
+}
+
 /**
- * The list under these names. Polar leaves it out, or gives {}, when there's
- * nothing. An object with other names than ours isn't an empty answer.
+ * The list under these names, as in Polar's documentation. The real service
+ * wraps some differently, or not at all, so otherwise it's the one list whose
+ * records have the field `own`. Polar leaves a list out, or gives {} or [], when
+ * there's nothing. Whatever else comes isn't an empty answer.
  */
-function rows(answer: unknown, ...names: string[]): unknown[] {
-  let at = answer;
-  for (const name of names) {
-    if (at === undefined || at === null) return [];
-    if (!isObject(at) || (!(name in at) && Object.keys(at).length)) throw new Unexpected(`an answer without ${name}`);
-    at = at[name];
-  }
-  if (at === undefined || at === null || (isObject(at) && !Object.keys(at).length)) return [];
-  if (!Array.isArray(at)) throw new Unexpected(`${names.at(-1)} isn't a list`);
-  return at;
+function rows(answer: unknown, own: string, ...names: string[]): unknown[] {
+  const named = names.reduce<unknown>((at, name) => (isObject(at) ? at[name] : undefined), answer);
+  if (Array.isArray(named)) return named;
+  if (isNothing(answer)) return [];
+  const [found, ...others] = listsWith(own, answer);
+  if (found && !others.length) return found;
+  // Without a name around it, there's no doubt what it's meant to be
+  if (Array.isArray(answer) && !others.length) throw unlike("records without what they're for", answer);
+  throw unlike(`an answer without ${names[0]}`, answer);
 }
 function each<T>(all: unknown[], read: (row: Json) => T | undefined): Found<T> {
   const items = all.flatMap((row) => (isObject(row) ? (read(row) ?? []) : []) as T | T[]);
   // Something is there, so it mustn't be taken for nothing
-  if (all.length && !items.length) throw new Unexpected("records without what they're for");
+  if (all.length && !items.length) throw unlike("records without what they're for", all);
   return { items, odd: all.length - items.length };
 }
 
@@ -120,9 +144,9 @@ export interface Night {
   batteryRanOut: boolean;
   edited: boolean;
 }
-export const readSleepDays = (answer: unknown): Found<string> => each(rows(answer, "nightSleeps"), (row) => dayIn(row["sleepDate"]));
+export const readSleepDays = (answer: unknown): Found<string> => each(rows(answer, "sleepDate", "nightSleeps"), (row) => dayIn(row["sleepDate"]));
 export const readNights = (answer: unknown): Found<Night> =>
-  each(rows(answer, "nightSleeps"), (row) => {
+  each(rows(answer, "sleepDate", "nightSleeps"), (row) => {
     const day = dayIn(row["sleepDate"]);
     if (!day) return undefined;
     const [bed, evaluation, score] = [object(object(row["sleepResult"])["hypnogram"]), object(row["sleepEvaluation"]), object(row["sleepScore"])];
@@ -165,7 +189,7 @@ export interface Recharge {
 /** 60,000 divided by the interval, which is a guess for the unit: only when the result can be true */
 const perMinute = (interval: unknown, least: number, most: number): number | undefined => between(least, 60_000 / (between(1, interval, 1e6) ?? NaN), most);
 export const readRecharges = (answer: unknown): Found<Recharge> =>
-  each(rows(answer, "nightlyRechargeResults", "nightlyRechargeResults"), (row) => {
+  each(rows(answer, "sleepResultDate", "nightlyRechargeResults", "nightlyRechargeResults"), (row) => {
     const day = dayIn(row["sleepResultDate"]);
     return (
       day && {
@@ -207,7 +231,7 @@ export const readWorkout = (row: Json): Workout | undefined => {
 };
 /** What a workout and each part of it have */
 const effort = (row: Json) => ({ length: between(0.001, (millis(row["durationMillis"]) ?? NaN) / 1000, 1e6), metres: between(0.001, row["distanceMeters"], 1e7), kcal: between(1, row["calories"], 100_000), sport: idOf(row["sport"]) });
-export const readWorkouts = (answer: unknown): Found<Workout> => each(rows(answer, "trainingSessions"), readWorkout);
+export const readWorkouts = (answer: unknown): Found<Workout> => each(rows(answer, "startTime", "trainingSessions"), readWorkout);
 
 export interface Load {
   value: number;
@@ -270,7 +294,7 @@ const readLoad = (report: Json, name: string): Load | undefined => {
   return value === undefined || level === "NOT_AVAILABLE" ? undefined : { value, level };
 };
 export const readDetailed = (answer: unknown): Found<Detailed> =>
-  each(rows(answer, "trainingSessions"), (row) => {
+  each(rows(answer, "startTime", "trainingSessions"), (row) => {
     const workout = readWorkout(row);
     if (!workout) return undefined;
     const [report, hills] = [object(row["trainingLoadReport"]), object(row["hillSplits"])];
@@ -308,9 +332,9 @@ export interface Active {
   day: string;
   devices: Worn[];
 }
-export const readActiveDays = (answer: unknown): Found<string> => each(rows(answer, "activities", "activityDays"), (row) => dayIn(row["date"]));
+export const readActiveDays = (answer: unknown): Found<string> => each(rows(answer, "date", "activities", "activityDays"), (row) => dayIn(row["date"]));
 export const readActivity = (answer: unknown): Found<Active> =>
-  each(rows(answer, "activities", "activityDays"), (row) => {
+  each(rows(answer, "date", "activities", "activityDays"), (row) => {
     const day = dayIn(row["date"]);
     if (!day) return undefined;
     const devices = objects(row["activitiesPerDevice"]).map((own): Worn => {
@@ -342,7 +366,7 @@ export interface Beats {
   samples: { ms: number; rate: number }[];
 }
 export const readBeats = (answer: unknown): Found<Beats> =>
-  each(rows(answer, "continuousSamples", "heartRateSamplesPerDay"), (row) => {
+  each(rows(answer, "date", "continuousSamples", "heartRateSamplesPerDay"), (row) => {
     const day = dayIn(row["date"]);
     const samples = objects(row["samples"]).flatMap((s) => {
       const [ms, rate] = [between(0, s["offsetMillis"], 25 * 3_600_000), between(20, s["heartRate"], 250)];
@@ -362,7 +386,7 @@ export interface Test {
   ecg?: Json;
 }
 export const readTests = (answer: unknown): Found<Test> =>
-  each(rows(answer, "data", "tests"), (row) => {
+  each(rows(answer, "startTime", "data", "tests"), (row) => {
     const names = { fitness: "fitnessTestResult", orthostatic: "orthostaticTestResult", jump: "jumpTestResult", oxygen: "spo2TestResult", ecg: "ecgTestResult" } as const;
     const day = localTime(row["startTime"])?.day ?? dayIn(row["startTime"]);
     return day ? { day, ...Object.fromEntries(Object.entries(names).flatMap(([own, name]) => (isObject(row[name]) ? [[own, row[name]]] : []))) } : undefined;
@@ -377,7 +401,7 @@ export interface Warmth {
   degrees: number[];
 }
 export const readWarmth = (answer: unknown): Found<Warmth> =>
-  each(rows(answer, "temperatureMeasurementPeriod"), (row) => {
+  each(rows(answer, "measurementType", "temperatureMeasurementPeriod"), (row) => {
     const day = localTime(row["stopTime"])?.day ?? localTime(row["startTime"])?.day;
     const kind = word(row["measurementType"], "TM_");
     if (!day || !kind) return undefined;
@@ -411,7 +435,7 @@ function phaseOf(phase: Json): string {
   return `${size}${unit && low !== undefined ? ` in ${unit} zone ${low}${high !== undefined && high !== low ? `–${high}` : ""}` : ""}`;
 }
 export const readPlans = (answer: unknown): Found<Plan> =>
-  each(rows(answer, "trainingTarget"), (row) => {
+  each(rows(answer, "session", "trainingTarget"), (row) => {
     const session = object(row["session"]);
     const s = object(session["startTime"]);
     const [year, month, date, hour, minute] = ["year", "month", "day", "hour", "min"].map((name) => num(s[name]));
@@ -435,7 +459,7 @@ export const readPlans = (answer: unknown): Found<Plan> =>
 
 /** Names by their id. seen live: a bare list; docs: { sports: [] } */
 export function readSports(answer: unknown): Record<string, string> {
-  const all = Array.isArray(answer) ? answer : rows(answer, "sports");
+  const all = rows(answer, "id", "sports");
   return Object.fromEntries(
     objects(all).flatMap((row) => {
       const id = idOf(row["id"]);
@@ -446,7 +470,7 @@ export function readSports(answer: unknown): Record<string, string> {
 }
 export function readWatches(answer: unknown): string[] {
   const archived = objects(object(object(answer)["userDevicesData"])["archivedDevices"]).map((d) => object(d["deviceReference"])["uuid"]);
-  return each(rows(answer, "devicesData"), (row) => {
+  return each(rows(answer, "productVariant", "devicesData"), (row) => {
     const name = quote(object(row["productVariant"])["productDescription"], 60)?.slice(1, -1);
     const uuid = object(row["deviceReference"])["uuid"];
     return name && `${name}${uuid !== undefined && archived.includes(uuid) ? " (not in use)" : ""}`;

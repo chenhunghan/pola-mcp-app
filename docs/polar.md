@@ -1,6 +1,6 @@
 # Polar's API v4, as far as it's known
 
-Read on 2026-12-25 from Polar's public pages. We've never called it. Each fact says where it's from:
+Read on 2026-12-25 from Polar's public pages, and tried the same day by one person with a Polar Ignite 3. Each fact says where it's from:
 
 - **docs**: Polar's [page](https://www.polar.com/polar-api-v4/) or [swagger file](https://www.polar.com/polar-api-v4/swagger.yaml)
 - **seen live**: another project wrote that it saw this on a real account, such as [polarfetch](https://github.com/jcaneiro/polarfetch) and [polar-mcp](https://github.com/davidmosiah/polar-mcp)
@@ -29,6 +29,7 @@ Base `https://www.polaraccesslink.com/v4/data`, `Authorization: Bearer …`, onl
 - `features` is repeated: `?features=a&features=b`. With features only one day is allowed (docs), except heart rate.
 - Statuses 200, 400, 403 and 500, and 429 over the limit (docs). The program also expects 401. v3's docs have `RateLimit-Reset` with two numbers of seconds, for the short limit and for the day's; whether v4 sends it isn't known. The body of an error has `errorMessage`, which is never shown.
 - 3,000 requests in 15 minutes and 100,000 a day for each client (docs).
+- On that account the answers for sleep, workouts and devices came as documented. Those of `/nightly-recharge-results`, `/activity/list`, `/temperature-measurements` and `/training-target/calendar-targets` weren't wrapped in the documented names (seen on a real account). How they are isn't known yet: the program finds the list by its records' own fields, and its error names the fields that came.
 - Nothing there: an empty list or a missing one (docs), or `{}` (seen live).
 - Numbers can come as text: `"28800s"`, `"1200000"` (docs and seen live).
 - How far back the data goes isn't stated.
