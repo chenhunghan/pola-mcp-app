@@ -49,17 +49,21 @@ async function person(fake: FakePolar, options: BrowserContextOptions) {
   const connects = async (page: Page, language: "en" | "fi") => {
     const w = POLAR_WORDS[language];
     await on(page, w.keyTitle);
+    // Polar opens beside it, and this tab goes on to what its form asks for
+    const [admin] = await Promise.all([context.waitForEvent("page"), press(page, w.openPolar)]);
+    await admin.getByRole("heading", { name: "Clients" }).waitFor();
+    expect(await admin.evaluate("[document.referrer, window.opener]")).toEqual(["", null]);
+    await admin.close();
+    await on(page, w.youTitle);
+    await press(page, w.next);
+    await on(page, w.appTitle);
     const copied: string[] = [];
     for (const name of [FIELDS.name, FIELDS.description, FIELDS.back]) {
       await press(page, `${w.copy}: ${name}`);
       await page.getByRole("button", { name: w.copied }).nth(copied.length).waitFor();
       copied.push(await clipboard(page));
     }
-    // Polar opens beside it, and this tab is on the next page when the person comes back
-    const [admin] = await Promise.all([context.waitForEvent("page"), press(page, w.openPolar)]);
-    await admin.getByRole("heading", { name: "Clients" }).waitFor();
-    expect(await admin.evaluate("[document.referrer, window.opener]")).toEqual(["", null]);
-    await admin.close();
+    await press(page, w.haveIt);
     const { id, secret } = fake.register(copied[2]!);
     await on(page, w.pasteTitle);
     await page.getByLabel(FIELDS.id).fill(id);

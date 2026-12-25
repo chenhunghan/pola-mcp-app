@@ -23,7 +23,7 @@ The program is right whichever way each turns out, or says that it isn't sure. `
 | 13 | A kind of activity lasts until the next change | Counts it only until the last sample | Order and gaps, yes or no |
 | 14 | The list of devices answers | Works without it | Status |
 | 15 | What a 401, 403 and 429 look like | Reads only the status | Not provoked |
-| 16 | What the fields on Polar's form are called, that it takes several addresses, and `localhost` | The names are in one place, `FIELDS` in `src/words.ts` | The person reads them while making the client |
+| 16 | What the fields on Polar's form are called, that it takes several addresses, and `localhost` | The names are in one place, `FIELDS` in `src/words.ts`, from guides of other projects. The form asks for an organization, also from a private person (told by the first user) | The person reads them while making the client |
 
 Also guessed: a night that the person corrected is one whose start or end was moved (trim offsets that aren't 0).
 

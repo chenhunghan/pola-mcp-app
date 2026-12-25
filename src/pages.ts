@@ -4,7 +4,7 @@
  * differs (local/, worker/settings.ts).
  */
 import { isZone, localOf } from "./days.js";
-import { copyRows, escapeHtml, goOut, goWithZone, keyFields, type Language, page, type PageOptions, pick, TICK } from "./html.js";
+import { copyRows, escapeHtml, goOut, goWithZone, keyFields, type Language, page, type PageOptions, pick, sayRows, TICK } from "./html.js";
 import { ADMIN, missingOf } from "./polar/names.js";
 import type { Setup } from "./setup.js";
 import type { Outcome } from "./store.js";
@@ -29,7 +29,6 @@ export interface Ask {
   home?: { settings: string; assistants: string | undefined; deletedMore: string };
 }
 
-const list = (items: readonly string[]): string => `<ol>${items.map((i) => `<li>${i}</li>`).join("")}</ol>`;
 const go = (href: string, text: string): string => `<a class="go" href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
 const quiet = (href: string, text: string): string => `<a class="quiet" href="${escapeHtml(href)}">${escapeHtml(text)}</a>`;
 const end = (...parts: string[]): string => `<div class="end">${parts.join("")}</div>`;
@@ -46,18 +45,25 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
   const settings = ask.home ? quiet(ask.home.settings, w.back) : "";
   const address = copyRows(w, [[FIELDS.back, ask.back]]);
 
-  const key = () =>
+  const key = () => show({ title: w.keyTitle, script: true, body: `<p>${w.keyWhat}</p><p>${w.keyHow}</p>${end(goOut(ADMIN, w.openPolar, at("you")), quiet(at("have"), w.haveOne))}` });
+  // The two halves of Polar's form, for beside it
+  const you = () =>
     show({
-      title: w.keyTitle,
+      title: w.youTitle,
+      body: `<p>${w.youWhat}</p>${sayRows([[FIELDS.organization, w.yourName], [FIELDS.address, w.yourAddress], [FIELDS.behalf, w.no], [FIELDS.agreement, w.agree]])}${end(go(at("app"), w.next), quiet(at("key"), w.back))}`,
+    });
+  const app = () =>
+    show({
+      title: w.appTitle,
       script: true,
-      body: `<p>${w.keyWhat}</p>${list(w.keySteps)}${copyRows(w, [[FIELDS.name, CLIENT.name], [FIELDS.description, CLIENT.description], [FIELDS.back, ask.back]])}<p>${w.keyAll}</p>${end(goOut(ADMIN, w.openPolar, at("paste")), quiet(at("paste"), w.haveIt), quiet(at("have"), w.haveOne))}`,
+      body: `<p>${w.appWhat}</p>${copyRows(w, [[FIELDS.name, CLIENT.name()], [FIELDS.description, CLIENT.description], [FIELDS.back, ask.back]])}${sayRows([[FIELDS.email, w.yourEmail], [FIELDS.website, w.empty]])}<p>${w.keyAll}</p>${end(go(at("paste"), w.haveIt), quiet(at("you"), w.back))}`,
     });
   const have = () => show({ title: w.haveOne, script: true, body: `<p>${w.haveOneMore}</p>${address}${end(goOut(ADMIN, w.openPolar, at("paste")), quiet(at("paste"), w.next), quiet(at("key"), w.back))}` });
   const paste = (error?: string) =>
     show({
       title: w.pasteTitle,
       ...(error && { error, status: 400 }),
-      body: `<p>${w.pasteWhat(server)}</p><form method="post" action="${escapeHtml(at("paste"))}"><input type="hidden" name="action" value="keys">${keyFields(FIELDS.id, FIELDS.secret, error !== undefined)}${end(`<button class="go">${w.next}</button>`, quiet(at("key"), w.back))}</form>`,
+      body: `<p>${w.pasteWhat(server)}</p><form method="post" action="${escapeHtml(at("paste"))}"><input type="hidden" name="action" value="keys">${keyFields(FIELDS.id, FIELDS.secret, error !== undefined)}${end(`<button class="go">${w.next}</button>`, quiet(at("app"), w.back))}</form>`,
     });
   const connect = () =>
     show({
@@ -149,6 +155,8 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
     }
     const wanted = ask.query.get("show");
     if (wanted === "key") return key();
+    if (wanted === "you") return you();
+    if (wanted === "app") return app();
     if (wanted === "have") return have();
     if (wanted === "paste") return paste();
     if (!store.get("keys") && !store.get("signIn")) return key();

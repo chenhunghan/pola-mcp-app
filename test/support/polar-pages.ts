@@ -22,7 +22,19 @@ export async function everyPolarPage(o: {
   // The names on Polar's own form are its own
   const named = { technical: true };
   const key = await see(get(""), w.keyTitle, { ...named, words: 60 });
-  for (const text of ["My assistant", "Reads my own Polar data for my own AI assistant.", o.back]) expect(key).toContain(`data-copy="${text}"`);
+  expect(key).toContain("show=you");
+  // What Polar's form asks for, in its order. No company is needed
+  const you = await see(get("?show=you"), w.youTitle, named);
+  for (const text of [w.yourName, w.yourAddress, w.no, w.agree]) expect(you).toContain(`<dd>${text}</dd>`);
+  expect(you).toContain("show=app");
+  const app = await see(get("?show=app"), w.appTitle, named);
+  for (const text of ["Reads my own Polar data for my own AI assistant.", o.back]) expect(app).toContain(`data-copy="${text}"`);
+  for (const text of [w.yourEmail, w.empty]) expect(app).toContain(`<dd>${text}</dd>`);
+  expect(app).toContain("show=paste");
+  // Polar takes a name only once
+  const name = (html: string) => /data-copy="(My assistant \d{6})"/.exec(html)?.[1];
+  expect(name(app)).toBeDefined();
+  expect(name(await (await get("?show=app")).text())).not.toBe(name(app));
   expect(await see(get("?show=have"), w.haveOne, named)).toContain(o.back);
   // Without a key there's nothing to go on with
   await see(get("?show=connect"), w.keyTitle, { ...named, words: 60 });

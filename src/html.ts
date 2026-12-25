@@ -129,6 +129,8 @@ export function copyRows(words: CopyWords, rows: [label: string, text: string][]
   const button = (label: string, text: string) => `<button type="button" aria-label="${escapeHtml(`${words.copy}: ${label}`)}" ${copies(words, text)}>${escapeHtml(words.copy)}</button>`;
   return `<dl class="rows">${rows.map(([label, text]) => `<div><dt>${escapeHtml(label)}</dt><dd><span class="say-it">${escapeHtml(text).replaceAll("/", "/<wbr>")}</span>${button(label, text)}</dd></div>`).join("")}</dl>`;
 }
+/** What to write into another page's form, when there's nothing to copy */
+export const sayRows = (rows: [label: string, text: string][]): string => `<dl class="rows">${rows.map(([label, text]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd></div>`).join("")}</dl>`;
 /**
  * The main button that opens another site's page in a new tab. This tab turns to
  * `next` meanwhile: what to do after coming back.

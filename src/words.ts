@@ -9,10 +9,22 @@ import { ACCOUNT, type Kind } from "./polar/names.js";
 export const link = (href: string, text: string) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 const account = link(ACCOUNT, "account.polar.com");
 
-/** What the fields of Polar's own form are called. guess: the form can only be seen by somebody who is signed in. Correct them here */
-export const FIELDS = { name: "Name", description: "Description", back: "Redirect URL", id: "Client ID", secret: "Client secret" } as const;
-/** What's put into that form. English, since Polar may read it */
-export const CLIENT = { name: "My assistant", description: "Reads my own Polar data for my own AI assistant." } as const;
+/** What the fields of Polar's own form are called, in its order. From other people's guides, which differ a little: the form can only be seen by somebody who is signed in. Correct them here */
+export const FIELDS = {
+  organization: "Organization name",
+  address: "Address",
+  behalf: "On behalf of a client or third-party organization",
+  agreement: "License agreement",
+  name: "Application name",
+  email: "Contact email",
+  website: "Website",
+  description: "Description",
+  back: "Redirect URL or callback",
+  id: "Client ID",
+  secret: "Client secret",
+} as const;
+/** What's put into that form. English, since Polar may read it. No two clients may have the same name */
+export const CLIENT = { name: () => `My assistant ${100_000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 900_000)}`, description: "Reads my own Polar data for my own AI assistant." };
 
 const en = {
   back: "Back",
@@ -30,9 +42,18 @@ const en = {
   // The key
   keyTitle: "Get your own key from Polar",
   keyWhat: "Polar gives each person their own key. It's free.",
-  /** HTML list */
-  keySteps: ["Open Polar's page and sign in.", "Make a new client, and copy these there:"],
-  keyAll: "Allow all kinds of data that Polar offers there.",
+  keyHow: "Sign in on Polar's page with your Polar Flow account and make a new client. Then come back here: this page tells you what to write.",
+  youTitle: "First, Polar asks about you",
+  youWhat: "It asks for an organization, but you don't need one. Write:",
+  yourName: "Your own name",
+  yourAddress: "Your own address",
+  yourEmail: "Your own email",
+  no: "No",
+  agree: "Read it, and agree if it suits you",
+  appTitle: "Then about your app",
+  appWhat: "Copy these to Polar's page:",
+  empty: "Leave it empty",
+  keyAll: "Tick all kinds of data there, and confirm. Polar then shows your key.",
   openPolar: "Open Polar's page",
   haveIt: "I copied my key",
   haveOne: "I made a key before",
@@ -110,8 +131,18 @@ const fi: typeof en = {
 
   keyTitle: "Hanki oma avain Polarilta",
   keyWhat: "Polar antaa jokaiselle oman avaimen. Se on ilmainen.",
-  keySteps: ["Avaa Polarin sivu ja kirjaudu sisään.", "Luo uusi asiakas (client) ja kopioi sinne nämä:"],
-  keyAll: "Salli kaikki tiedot, joita Polar siellä tarjoaa.",
+  keyHow: "Kirjaudu Polarin sivulla Polar Flow -tunnuksellasi ja luo uusi asiakas (client). Palaa sitten tänne: tämä sivu kertoo, mitä kirjoitat.",
+  youTitle: "Ensin Polar kysyy sinusta",
+  youWhat: "Se kysyy organisaatiota, mutta et tarvitse sellaista. Kirjoita:",
+  yourName: "Oma nimesi",
+  yourAddress: "Oma osoitteesi",
+  yourEmail: "Oma sähköpostisi",
+  no: "Ei (No)",
+  agree: "Lue se ja hyväksy, jos se sopii sinulle",
+  appTitle: "Sitten sovelluksestasi",
+  appWhat: "Kopioi nämä Polarin sivulle:",
+  empty: "Jätä tyhjäksi",
+  keyAll: "Valitse siellä kaikki tiedot ja vahvista. Sen jälkeen Polar näyttää avaimesi.",
   openPolar: "Avaa Polarin sivu",
   haveIt: "Kopioin avaimeni",
   haveOne: "Tein avaimen jo aiemmin",
