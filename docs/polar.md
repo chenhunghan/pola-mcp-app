@@ -19,7 +19,7 @@ v3 isn't used. A sign-in for both isn't possible: v3's scope beside v4's gave `i
 - An error can go to the client's default return address (docs). With one key for both ways of running, a "no" may then come to the other one (guess). The person starts again.
 - No call ends the permission. The person does that at `https://account.polar.com`.
 
-Scopes, only what the tools need: `sleep:read`, `nightly_recharge:read`, `training_sessions:read`, `activity:read`, `continuous_samples:read`, `tests:read`, `temperature_measurement:read`, `training_targets:read`, `sports:read`, `devices:read`.
+Scopes, all that give a person something. The first ten (`BASIC`) are what versions before 0.2 asked for. A client that isn't allowed to ask for all may get `invalid_scope`, fewer scopes, or an error on Polar's own page (guess): the pages offer the first ten then. `sleep:read`, `nightly_recharge:read`, `training_sessions:read`, `activity:read`, `continuous_samples:read`, `tests:read`, `temperature_measurement:read`, `training_targets:read`, `sports:read`, `devices:read`; and `calendar:read`, `ppi_data:read`, `skin_contact:read`, `profile:read`, `routes:read`, `telemetry:read`, `user_subscription:read`.
 
 ## Requests
 
@@ -29,25 +29,40 @@ Base `https://www.polaraccesslink.com/v4/data`, `Authorization: Bearer …`, onl
 - `features` is repeated: `?features=a&features=b`. With features only one day is allowed (docs), except heart rate.
 - Statuses 200, 400, 403 and 500, and 429 over the limit (docs). The program also expects 401. v3's docs have `RateLimit-Reset` with two numbers of seconds, for the short limit and for the day's; whether v4 sends it isn't known. The body of an error has `errorMessage`, which is never shown.
 - 3,000 requests in 15 minutes and 100,000 a day for each client (docs).
-- On that account the answers for sleep, workouts and devices came as documented. Those of `/nightly-recharge-results`, `/activity/list`, `/temperature-measurements` and `/training-target/calendar-targets` weren't wrapped in the documented names (seen on a real account). How they are isn't known yet: the program finds the list by its records' own fields, and its error names the fields that came.
+- On that account the answers for sleep, workouts and devices came as documented. Those of `/nightly-recharge-results`, `/activity/list`, `/temperature-measurements` and `/training-target/calendar-targets` weren't wrapped in the documented names. How they are isn't known yet, but finding the list by its records' own fields works for them (seen on a real account with 0.1.2, 25 December 2026; the plans were empty, rightly). The program does the same everywhere, also for the calls that answer with one object, and its error names the fields that came.
 - Nothing there: an empty list or a missing one (docs), or `{}` (seen live).
 - Numbers can come as text: `"28800s"`, `"1200000"` (docs and seen live).
 - How far back the data goes isn't stated.
 
 | Path | Dates | Longest range |
 | --- | --- | --- |
-| `/sleeps` | day | 30 days without features, which gives only the dates. One day with `sleep-result`, `sleep-evaluation`, `sleep-score` |
-| `/nightly-recharge-results` | day | 28 days, values included |
-| `/training-sessions/list` | date and time without a zone, `2026-12-01T00:00:00` (seen live; the docs show a day) | 90 days without features. One day with `training-load-report`, `laps`, `hill-splits`, `statistics`, `zones`, `pause-times`, `strength-training-results`, `comments` |
-| `/activity/list` | day | 90 days without features, which gives only the dates. One day with `samples` |
+| `/sleeps` | day | 30 days without features, which gives only the dates. One day with `sleep-result`, `sleep-evaluation`, `sleep-score`, and `original-sleep-result` for a night that was changed |
+| `/nightly-recharge-results` | day | 28 days, values included. One day with `samples`, the course through the night |
+| `/training-sessions/list` | date and time without a zone, `2026-12-01T00:00:00` (seen live; the docs show a day) | 90 days without features. One day with `training-load-report`, `laps`, `hill-splits`, `statistics`, `zones`, `pause-times`, `strength-training-results`, `comments`, `test-results`. Not used: `samples`, `routes`, `physical-info` |
+| `/activity/list` | day | 90 days without features, which gives only the dates. One day with `samples`. Not used: `activity-target`, `physical-information` |
 | `/continuous-samples` | day | 30 days with `heart-rate-samples`. The program asks for one |
 | `/tests/list` | day | 90 days without features |
 | `/temperature-measurements` | day | 90 days |
 | `/training-target/calendar-targets` | day, as `from` and `to` (seen live; the docs say `fromDate`, `toDate`) | not stated. The program asks for at most 31 days |
 | `/sports/list` | none | none. A bare list (seen live), `{ "sports": [] }` (docs) |
 | `/user-devices` | none | none. One project got a 500 (seen live) |
+| `/calendar/list` | date and time without a zone (seen live; the docs show a day) | 90 days with all of `notes`, `feeling`, `feedback`, `perceived-recovery`, `weight`, `physical-information` |
+| `/training-target/favorites` | none | none |
+| `/routes/{routeId}` | none | one. The id is in a plan or favourite. 404 also for a route from Komoot, Strava and others |
+| `/ppi-samples` | day | 90 days without features, which gives only the dates. One day with `samples`, a record for each beat: maybe over 10 MB (guess), so up to 20 MB are read |
+| `/skin-contacts` | day | 90 days |
+| `/sleep-wake-vectors` | day | 7 days, and only the last 90 |
+| `/user/account-data` | none | none |
+| `/sports/profiles` | none | none |
+| `/sports/profile-list-catalog` | none | none. 404 when there's none |
+| `/subscriptions` | none | none |
+| `/error-logs`, `/telemetry-logs`, `/mobile-telemetry-entries` | none | pages, with `pageToken` and `nextPageToken`. In which order isn't said. The program reads 5 |
 
-The fields that are read are in [`src/polar/read.ts`](../src/polar/read.ts), and an imitation of the answers in [`test/emulator/`](../test/emulator).
+Not asked for: `/user/profile-picture` and `/hello`. Why: [STATUS.md](STATUS.md#not-there).
+
+Scales and units, as documented: a feeling in the diary goes from 0 (awesome) to 1 (bad) in steps of 0.2; the feeling about a workout goes from 0 to 1, without a word on which end is better; `ansRate` and `scoreRate` go from 1 to 5 against the person's usual; Nightly Recharge's intervals are milliseconds. Without a unit: speed and power zones of a sport profile, the length of automatic laps, `weeklyRecoveryTimeSum`, `minDailyMetGoal`. `maximumAerobicSpeed` of the account is "min/km" with a range that only fits km/h.
+
+The fields that are read are in [`src/polar/read.ts`](../src/polar/read.ts) and [`read-more.ts`](../src/polar/read-more.ts), and an imitation of the answers in [`test/emulator/`](../test/emulator).
 
 ## What v4 doesn't have
 

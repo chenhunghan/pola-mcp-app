@@ -61,12 +61,18 @@ function jump(t: Json): string {
   // The height of a jump follows from the time in the air: g t² / 8
   return `jump test${kind ? ` (${plain(kind)})` : ""}: ${parts(best > 0 && `best ${fixed((981 * (best / 1000) ** 2) / 8)} cm, computed from ${number(best)} ms in the air`, flights.length > 0 && count(flights.length, "jump"), recovery && `leg muscles ${plain(recovery)}`) || NONE}`;
 }
+/** docs: the only values that Polar itself gives of it, beside the single beats */
+function recording(t: Json): string {
+  const [least, average, most] = [t["minimumHeartRate"], t["averageHeartRate"], t["maximumHeartRate"]].map((v) => between(20, v, 250));
+  return `recording of heartbeats: ${average === undefined ? NONE : `pulse ${number(average)}${least === undefined || most === undefined ? "" : ` (${number(least)}–${number(most)})`}`}`;
+}
 function told(t: Test): string {
   if (t.fitness) return fitness(t.fitness);
   if (t.oxygen) return oxygen(t.oxygen);
   if (t.ecg) return ecg(t.ecg);
   if (t.orthostatic) return orthostatic(t.orthostatic);
   if (t.jump) return jump(t.jump);
+  if (t.beats) return recording(t.beats);
   return `a test: ${NONE}`;
 }
 

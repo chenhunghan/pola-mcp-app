@@ -1,7 +1,8 @@
 import { addDays, daysOf, longDay, longSpan, type Period, shortDay, weekday } from "../days.js";
 import type { Call } from "../polar/client.js";
 import { type Found, type Night, readNights, readSleepDays } from "../polar/read.js";
-import { averageOf, count, eachDay, failedLine, helpWithReason, inPieces, length, lines, noneFor, noneRecorded, number, oddLine, parts, plain, tooOld } from "../say.js";
+import { AGAINST } from "./recharge.js";
+import { averageOf, count, eachDay, failedLine, fixed, helpWithReason, inPieces, length, lines, noneFor, noneRecorded, number, oddLine, parts, plain, tooOld } from "../say.js";
 
 /** docs: the longest time without features, which gives only the days */
 export const LONGEST = 30;
@@ -11,11 +12,12 @@ export async function sleepDays(call: Call, from: string, last: string): Promise
   return { items: [...new Set(items)].toSorted().reverse(), odd };
 }
 /** A day can have more than one: a nap, or two devices */
-export async function nightsOf(call: Call, day: string): Promise<{ nights: Night[]; odd: number }> {
+export async function nightsOf(call: Call, day: string, more: string[] = []): Promise<{ nights: Night[]; odd: number; without?: string | undefined }> {
   const features = ["sleep-result", "sleep-evaluation", "sleep-score"].map((name) => ["features", name]);
-  const { items, odd } = readNights(await call.get("sleep", "/sleeps", [["from", day], ["to", addDays(day, 1)], ...features]));
+  const { body, without } = await call.getMore("sleep", "/sleeps", [["from", day], ["to", addDays(day, 1)], ...features], more);
+  const { items, odd } = readNights(body);
   // The longest is the night
-  return { nights: items.filter((n) => n.day === day).toSorted((a, b) => (b.asleep ?? 0) - (a.asleep ?? 0)), odd };
+  return { nights: items.filter((n) => n.day === day).toSorted((a, b) => (b.asleep ?? 0) - (a.asleep ?? 0)), odd, without };
 }
 export const noNight = (call: Call, period: Period): Promise<string | undefined> => helpWithReason({ today: call.today, period, longest: LONGEST, what: "night", newest: (from, last) => sleepDays(call, from, last) });
 
@@ -38,8 +40,10 @@ function oneNight(n: Night): string {
     `${asleep(n)}.${n.score === undefined ? "" : ` Score ${number(n.score)} of 100.`}`,
     n.lengthOnly ? "Polar measured only the length of this sleep, no stages." : known ? `${parts(...known, awake)}.` : `Polar gave no stages for this night.${awake ? ` ${awake[0]!.toUpperCase()}${awake.slice(1)}.` : ""}`,
     [n.efficiency !== undefined && `Efficiency ${number(n.efficiency)} %.`, n.goal !== undefined && `Goal ${length(n.goal)}.`, n.rating && `The person rated it: ${RATINGS[n.rating] ?? plain(n.rating)}.`].filter(Boolean).join(" "),
+    [n.against !== undefined && n.score !== undefined && `The score is ${AGAINST[Math.round(n.against) - 1]} the person's usual.`, n.scores.length > 0 && `Its parts, of 100 each: ${n.scores.map(([name, value]) => `${name} ${number(value)}`).join(", ")}.`].filter(Boolean).join(" "),
+    [n.continuity !== undefined && `Continuity ${fixed(n.continuity)} of 5.`, n.long !== undefined && `Long interruptions: ${n.long || "none"}.`, n.cycles !== undefined && `${count(n.cycles, "sleep cycle")}.`].filter(Boolean).join(" "),
     n.batteryRanOut && "The watch's battery ran out, so the end may be missing.",
-    n.edited && "The person changed this night's times in Flow.",
+    n.edited && `The person changed this night's times in Flow.${n.before ? ` Before, it was ${n.before.start.clock}–${n.before.end.clock}.` : ""}`,
   );
 }
 /** "asleep 7 h 12 min, 23:08–6:49, score 78" */
@@ -83,9 +87,9 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
 
 /** `listOdd`: how many nights of the list couldn't be read */
 async function details(call: Call, day: string, listOdd: number): Promise<string> {
-  const { nights, odd: its } = await nightsOf(call, day);
+  const { nights, odd: its, without } = await nightsOf(call, day, ["original-sleep-result"]);
   const odd = its + listOdd;
   const title = `Night to ${weekday(day)} ${longDay(day, call.today)}`;
   if (!nights.length) return lines(`${title}: Polar lists it, but gave no details.`, oddLine(odd));
-  return lines(...nights.map((n, i) => `${i ? "Another sleep on that day" : title}: ${oneNight(n)}`), oddLine(odd));
+  return lines(...nights.map((n, i) => `${i ? "Another sleep on that day" : title}: ${oneNight(n)}`), without, oddLine(odd));
 }

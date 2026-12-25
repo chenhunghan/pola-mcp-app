@@ -42,7 +42,7 @@ const en = {
   // Connecting an assistant
   letUse: (who: string) => `Let ${who} read your Polar data?`,
   appHere: "an app on this computer",
-  canDo: "It can read your sleep, recovery, workouts and activity. It can't change anything.",
+  canDo: "It can read all your Polar data. It can't change anything.",
   callsItself: (name: string) => `It calls itself “${name}”. `,
   onlyIfAsked: "Only if you just asked for this.",
   unknownApp: "We don't know this app. ",
@@ -154,7 +154,7 @@ const fi: Words = {
 
   letUse: (who) => `Saako ${who} lukea Polar-tietosi?`,
   appHere: "tämän tietokoneen sovellus",
-  canDo: "Se voi lukea unesi, palautumisesi, harjoituksesi ja aktiivisuutesi. Se ei voi muuttaa mitään.",
+  canDo: "Se voi lukea kaikki Polar-tietosi. Se ei voi muuttaa mitään.",
   callsItself: (name) => `Se käyttää nimeä ”${name}”. `,
   onlyIfAsked: "Salli vain, jos pyysit tätä juuri itse.",
   unknownApp: "Emme tunne tätä sovellusta. ",

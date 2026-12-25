@@ -4,6 +4,7 @@
  * be done from a chat.
  */
 import { exchange, NoTokens, pageOf } from "./polar/auth.js";
+import { BASIC, KINDS, scopesOf } from "./polar/names.js";
 import type { Polar } from "./polar/client.js";
 import type { Attempt, Outcome, Store } from "./store.js";
 
@@ -24,10 +25,10 @@ export class Setup {
     return true;
   }
 
-  /** Polar's page, for this one attempt. Undefined without a key. */
-  start(back: string, zone: string): string | undefined {
-    const attempt = this.store.begin(back, zone);
-    return attempt && pageOf(attempt.client, attempt.back, attempt.state);
+  /** Polar's page, for this one attempt. `basic`: only for what a key from before the other kinds allows. Undefined without a key. */
+  start(back: string, zone: string, basic = false): string | undefined {
+    const attempt = this.store.begin(back, zone, scopesOf(basic ? BASIC : KINDS));
+    return attempt && pageOf(attempt.client, attempt.back, attempt.state, attempt.asked);
   }
 
   /**
@@ -55,6 +56,10 @@ export class Setup {
       if (!(err instanceof NoTokens)) throw err;
       if (err.why === "busy") this.polar.pause(err.wait);
     }
+  }
+  /** The last attempt asked for everything, so asking for less can still help */
+  get couldAskLess(): boolean {
+    return (this.store.get("attempt")?.asked?.length ?? 0) > BASIC.length;
   }
   /** How the attempt with this name ended. Undefined when there's none, or nobody knows: the program stopped meanwhile. */
   result(shown: string): Outcome | undefined {

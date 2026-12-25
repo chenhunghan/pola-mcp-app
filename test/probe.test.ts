@@ -22,11 +22,12 @@ test.each(PROFILES)("prints none of the values of a watch that is %s, in few req
   const h = await here({ profile });
   const { fine, text } = await run(h);
   expect(fine, text).toBe(true);
-  expect(h.fake.heard.length).toBeLessThanOrEqual(60);
+  expect(h.fake.heard.length).toBeLessThanOrEqual(90);
   expect(h.fake.mostAtOnce).toBe(1);
   // What the program itself says: how many, how long ago, status numbers, and dates made of zeros
-  for (const value of values(h.fake["person"]())) if (value.length > 3 && /[^0:]/.test(value)) expect(text, value).not.toContain(value);
+  for (const value of values(h.fake["person"]())) if (value.length > 3 && /[^0:]/.test(value) && !["true", "automatic"].includes(value)) expect(text, value).not.toContain(value);
   expect(text).not.toMatch(/20\d\d-|[1-9]\d:\d\d|SLEPT|RATING_|Running|“/);
+  expect(text).not.toMatch(/mail|motto|consent|club|nick|street|basicInfo|contactInformation|\bsex\b/i);
   const signIn = h.store.get("signIn")!;
   for (const secret of [signIn.access, signIn.refresh, signIn.client.id, signIn.client.secret]) expect(text).not.toContain(secret);
 });
@@ -34,12 +35,17 @@ test.each(PROFILES)("prints none of the values of a watch that is %s, in few req
 test("finds what the imitation does", async () => {
   const { text } = await run(await here());
   expect(text).toContain("a new refresh token, and an access token for about 12 hours");
-  expect(text).toContain("yes, 10 of our 10");
+  expect(text).toContain("yes, 17 of our 17");
   expect(text).toContain("[workouts, plain days] status 400\n[workouts, date and time] status 200\n[sleep, the same day twice] status 400");
   expect(text).toMatch(/\[activity, up to the day of the newest\] status 200\n=> the end day is included: yes/);
   expect(text).toMatch(/\[sleep, up to the day of the newest\] status 200\n=> the end day is included: no/);
   expect(text).toContain("intervals are milliseconds: always, always. A level from 1 to 6: always");
   expect(text).toContain("[plans, fromDate and toDate] status 400");
+  expect(text).toContain("[the diary, plain days] status 400");
+  expect(text).toContain("most beats are good enough to compute from: always\n=> the times of beats go up: always");
+  expect(text).toMatch(/\[a route\] status 200(.|\n)*=> records: with heights: yes/);
+  expect(text).toMatch(/\[the profile\] status 200\n {2}fields\n {4}physicalInformation: fields\n(.|\n)* {4}localizationSettings: fields/);
+  for (const name of ["syncs", "faults", "subscriptions", "sport profiles", "saved workouts"]) expect(text, name).toMatch(new RegExp(`\\[${name}\\] status 200\\n(?:(?!=>)[^\\n]*\\n)*=> records: (one|a few)`));
   expect(text).toContain("trainingLoad is the cardio load: always");
   expect(text).toContain("two devices on one day: no");
   expect((await run(await here({ profile: "two" }))).text).toContain("two devices on one day: yes");

@@ -5,10 +5,10 @@
 import { localOf } from "../days.js";
 import type { Place } from "../place.js";
 import type { SignIn, Store } from "../store.js";
-import { Tell, Unexpected } from "../tell.js";
+import { Failed, Tell, Unexpected } from "../tell.js";
 import { NoTokens, renew, type Tokens } from "./auth.js";
-import { ACCOUNT, DATA, type Kind, NAMES, SCOPES, USER_AGENT } from "./names.js";
-import { type Answer, DATA_MS, NoAnswer } from "./send.js";
+import { ADMIN, DATA, type Kind, NAMES, stateOf, USER_AGENT } from "./names.js";
+import { type Answer, DATA_MS, LARGE_BYTES, NoAnswer } from "./send.js";
 
 const MINUTE = 60_000;
 /** Cloudflare's free plan allows 50 in one run */
@@ -26,10 +26,11 @@ const PAUSE_MS = 15 * MINUTE;
 export const HOW = "watch_connection gives the page where the person can do that.";
 const SILENT = "Polar didn't answer. Try again in a few minutes. This doesn't mean that there's no data.";
 
-/** The person left it out at Polar */
+/** The person left it out at Polar, or it wasn't asked for when they connected. `basics`: they went on with less, since their key didn't allow it */
 export class NotAllowed extends Tell {
-  constructor(readonly kind: Kind) {
-    super(`The person hasn't allowed ${NAMES[kind]} at Polar. They can connect again to allow it: ${HOW}`);
+  constructor(kind: Kind, asked: boolean, basics: boolean) {
+    const add = basics ? `it has to be allowed for their key at ${ADMIN} first, and then they connect again` : "the person connects again";
+    super(asked ? `The person hasn't allowed ${NAMES[kind]} at Polar. They can connect again to allow it: ${HOW}` : `The connection to Polar was made without ${NAMES[kind]}, so it can't be read yet. Everything else goes on working. To add it, ${add}: ${HOW}`);
   }
 }
 
@@ -207,10 +208,6 @@ export class Call {
   get today(): string {
     return this.polar.today;
   }
-  /** What the person allowed, as far as Polar said */
-  get scopes(): string[] | undefined {
-    return this.signIn.scopes;
-  }
 
   private count = (): void => {
     if (this.asked >= MOST_REQUESTS) throw new Tell("That takes too many requests at once. Ask for fewer days.");
@@ -219,8 +216,24 @@ export class Call {
 
   /** What Polar gives for a kind of data: an object or a list, not looked at further. */
   get(kind: Kind, path: string, query: string[][] = []): Promise<unknown> {
-    if (this.signIn.scopes && !this.signIn.scopes.includes(SCOPES[kind])) return Promise.reject(new NotAllowed(kind));
+    const state = stateOf(this.signIn, kind);
+    if (state !== "allowed") return Promise.reject(new NotAllowed(kind, state === "refused", this.signIn.asked !== undefined));
     return this.polar.turn(() => this.ask(kind, path, query));
+  }
+
+  /**
+   * The same with details that nobody has seen on the real service (`more`).
+   * When that fails, whatever the reason, it's asked once more without them, and
+   * the answer has to say so: what worked before goes on working. Not after a
+   * pause or a trouble with the sign-in: those are about every request.
+   */
+  async getMore(kind: Kind, path: string, query: string[][], more: string[]): Promise<{ body: unknown; without: string | undefined }> {
+    try {
+      return { body: await this.get(kind, path, [...query, ...more.map((name) => ["features", name])]), without: undefined };
+    } catch (err) {
+      if (!(err instanceof Failed)) throw err;
+      return { body: await this.get(kind, path, query), without: "Some details are missing: asked for them, Polar gave no answer that could be used." };
+    }
   }
 
   private async ask(kind: Kind, path: string, query: string[][]): Promise<unknown> {
@@ -241,11 +254,11 @@ export class Call {
       this.polar.pause(wait);
       this.polar.checkPause();
     }
-    if (status === 403) throw new Tell(`Polar refused to give ${NAMES[kind]}. The person can check the permissions at ${ACCOUNT}.`);
-    if (status >= 500) throw new Tell(`Polar has a problem with ${NAMES[kind]} (status ${status}). Try again later. This doesn't mean that there's no data.`);
+    if (status === 403) throw new Failed(`Polar refused to give ${NAMES[kind]}. Perhaps the person or their key doesn't allow it. They can check the key at ${ADMIN}, and connect again: ${HOW}`);
+    if (status >= 500) throw new Failed(`Polar has a problem with ${NAMES[kind]} (status ${status}). Try again later. This doesn't mean that there's no data.`);
     // guess: v4's docs have only 200
     if (status === 204) return {};
-    if (status !== 200) throw new Unexpected(`status ${status} for ${NAMES[kind]}`);
+    if (status !== 200) throw new Unexpected(`status ${status} for ${NAMES[kind]}`, undefined, status);
     const found = parse(body);
     if (typeof found !== "object" || found === null) throw new Unexpected(`no JSON for ${NAMES[kind]}`);
     return found;
@@ -256,13 +269,13 @@ export class Call {
     const url = new URL(DATA + path);
     for (const [name = "", value = ""] of query) url.searchParams.append(name, value);
     for (let last = false; ; last = true) {
-      if (this.silent >= MOST_SILENT) throw new Tell(SILENT);
+      if (this.silent >= MOST_SILENT) throw new Failed(SILENT);
       // Another request of the same question may have been told to wait
       this.polar.checkPause();
       this.count();
       let answer: Answer | undefined;
       try {
-        answer = await this.polar.place.send({ method: "GET", url, headers: { Authorization: `Bearer ${access}`, Accept: "application/json", "User-Agent": USER_AGENT }, ms: DATA_MS });
+        answer = await this.polar.place.send({ method: "GET", url, headers: { Authorization: `Bearer ${access}`, Accept: "application/json", "User-Agent": USER_AGENT }, ms: DATA_MS, ...(path === "/ppi-samples" && { most: LARGE_BYTES }) });
       } catch (err) {
         if (!(err instanceof NoAnswer)) throw err;
         this.silent++;
@@ -270,7 +283,7 @@ export class Call {
       if (answer && answer.status < 500) return answer;
       if (last || this.again >= MOST_AGAIN) {
         if (answer) return answer;
-        throw new Tell(SILENT);
+        throw new Failed(SILENT);
       }
       this.again++;
     }

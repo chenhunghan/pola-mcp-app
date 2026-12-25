@@ -65,16 +65,22 @@ const en = {
 
   // Polar's own page
   connectTitle: "Connect to Polar",
-  connectWhat: "Your assistant will be able to read your sleep, recovery, workouts, activity, heart rate and tests. What it reads goes to the company that runs your assistant.",
+  connectWhat: "Your assistant will be able to read all that Polar gives: sleep, recovery, workouts, heart rate, diary, body values and more. What it reads goes to the company that runs your assistant.",
   connectKept: "This program stores the sign-in, not your health data.",
   goOn: "Go on to Polar",
-  addressError: "Does Polar show an error about the address?",
-  addressErrorMore: "Add this address to your key on Polar's page:",
+  polarError: "Does Polar show an error?",
+  addressErrorMore: "Allow all kinds of data for your key on Polar's page, and add this address:",
+  stillError: "It still does: go on with the basics",
   endedBefore: "Polar has ended the sign-in. Connect again.",
 
   // How it went
   doneTitle: "Polar is connected",
-  notAllowed: (kinds: string) => `You didn't allow: ${kinds}. If you want it, connect again.`,
+  notAllowed: (kinds: string) => `Not allowed at Polar: ${kinds}. To add it, allow it for your key and connect again.`,
+  andMore: " and more",
+  /** Nothing is wrong: the sign-in is older than these */
+  notYet: (kinds: string) => `Not in this connection yet: ${kinds}. To add them, connect again.`,
+  /** They went on with the basics: connecting again alone would end in the same place */
+  notInKey: (kinds: string) => `Not included: ${kinds}. Allow them for your key, then connect again.`,
   doneAsk: "Now ask your assistant:",
   example: "How did I sleep, and am I ready for a workout?",
   doneNext: "One more step: your assistant.",
@@ -88,6 +94,9 @@ const en = {
   lateMore: "Polar's answer isn't good any more. Start again.",
   scopeTitle: "Your key isn't allowed to read all of this",
   scopeMore: "On Polar's page, allow all kinds of data for your key. Then try again.",
+  scopeLess: "Go on with the basics, such as sleep and workouts. Or allow all kinds of data on Polar's page first.",
+  goBasics: "Go on with the basics",
+  allowedAll: "I allowed them: try again",
   silentTitle: "Polar didn't answer",
   silentMore: "Nobody knows whether it worked, so nothing was connected. Start again.",
   busyTitle: "Polar asks to wait",
@@ -113,7 +122,7 @@ const en = {
   deleted: "Everything is deleted",
   /** HTML */
   alsoThere: `To end the permission at Polar too, go to ${account}.`,
-  kinds: { sleep: "sleep", recharge: "Nightly Recharge", workouts: "workouts", activity: "activity", heart: "heart rate", tests: "tests", temperature: "skin temperature", plan: "planned workouts", sports: "sports", devices: "devices" } satisfies Record<Kind, string> as Record<Kind, string>,
+  kinds: { sleep: "sleep", recharge: "Nightly Recharge", workouts: "workouts", activity: "activity", heart: "heart rate", tests: "tests", temperature: "skin temperature", plan: "planned workouts", sports: "sports", devices: "devices", diary: "diary", beats: "heartbeat intervals", wearing: "watch use", profile: "body values and settings", routes: "routes", syncs: "sync problems", subscription: "subscription" } satisfies Record<Kind, string> as Record<Kind, string>,
 };
 
 const fi: typeof en = {
@@ -152,15 +161,19 @@ const fi: typeof en = {
   notAKey: "Kopioi molemmat uudelleen Polarin sivulta. Niissä ei ole välilyöntejä.",
 
   connectTitle: "Yhdistä Polariin",
-  connectWhat: "Avustajasi voi sitten lukea unesi, palautumisesi, harjoituksesi, aktiivisuutesi, sykkeesi ja testisi. Se, mitä se lukee, menee yritykselle, jonka avustaja se on.",
+  connectWhat: "Avustajasi voi sitten lukea kaiken, minkä Polar antaa: unen, palautumisen, harjoitukset, sykkeen, päiväkirjan, kehon arvot ja muuta. Se, mitä se lukee, menee yritykselle, jonka avustaja se on.",
   connectKept: "Tämä ohjelma tallentaa kirjautumisen, ei terveystietojasi.",
   goOn: "Jatka Polariin",
-  addressError: "Näyttääkö Polar virheen osoitteesta?",
-  addressErrorMore: "Lisää tämä osoite avaimeesi Polarin sivulla:",
+  polarError: "Näyttääkö Polar virheen?",
+  addressErrorMore: "Salli avaimellesi kaikki tiedot Polarin sivulla ja lisää tämä osoite:",
+  stillError: "Näyttää yhä: jatka perustiedoilla",
   endedBefore: "Polar on päättänyt kirjautumisen. Yhdistä uudelleen.",
 
   doneTitle: "Polar on yhdistetty",
-  notAllowed: (kinds) => `Et sallinut näitä: ${kinds}. Jos haluat ne mukaan, yhdistä uudelleen.`,
+  notAllowed: (kinds) => `Ei sallittu Polarilla: ${kinds}. Jos haluat ne, salli ne avaimellesi ja yhdistä uudelleen.`,
+  andMore: " ja muita",
+  notYet: (kinds) => `Ei vielä mukana: ${kinds}. Lisää ne yhdistämällä uudelleen.`,
+  notInKey: (kinds) => `Ei mukana: ${kinds}. Salli ne avaimellesi ja yhdistä uudelleen.`,
   doneAsk: "Kysy nyt avustajaltasi:",
   example: "Miten nukuin, ja olenko valmis treeniin?",
   doneNext: "Vielä yksi vaihe: avustajasi.",
@@ -174,6 +187,9 @@ const fi: typeof en = {
   lateMore: "Polarin vastaus ei enää kelpaa. Aloita alusta.",
   scopeTitle: "Avaimesi ei saa lukea kaikkea tätä",
   scopeMore: "Salli avaimellesi kaikki tiedot Polarin sivulla. Yritä sitten uudelleen.",
+  scopeLess: "Jatka perustiedoilla, kuten unella ja harjoituksilla. Tai salli ensin kaikki tiedot Polarin sivulla.",
+  goBasics: "Jatka perustiedoilla",
+  allowedAll: "Sallin ne: yritä uudelleen",
   silentTitle: "Polar ei vastannut",
   silentMore: "Kukaan ei tiedä, onnistuiko se, joten mitään ei yhdistetty. Aloita alusta.",
   busyTitle: "Polar pyytää odottamaan",
@@ -197,7 +213,7 @@ const fi: typeof en = {
   disconnected: "Yhteys Polariin on katkaistu",
   deleted: "Kaikki on poistettu",
   alsoThere: `Lopeta lupa myös Polarilla: ${account}.`,
-  kinds: { sleep: "uni", recharge: "Nightly Recharge", workouts: "harjoitukset", activity: "aktiivisuus", heart: "syke", tests: "testit", temperature: "ihon lämpötila", plan: "suunnitellut harjoitukset", sports: "lajit", devices: "laitteet" },
+  kinds: { sleep: "uni", recharge: "Nightly Recharge", workouts: "harjoitukset", activity: "aktiivisuus", heart: "syke", tests: "testit", temperature: "ihon lämpötila", plan: "suunnitellut harjoitukset", sports: "lajit", devices: "laitteet", diary: "päiväkirja", beats: "sykevälit", wearing: "kellon käyttö", profile: "kehon arvot ja asetukset", routes: "reitit", syncs: "synkronoinnin ongelmat", subscription: "tilaus" },
 };
 
 export const POLAR_WORDS: Record<Language, typeof en> = { en, fi };

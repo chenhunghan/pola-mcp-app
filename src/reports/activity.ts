@@ -44,7 +44,7 @@ function dayLines(active: Active, call: Call, many: boolean): string[] {
   return active.devices.map((worn, i) => {
     const until = soFar(worn, active.day, call);
     const kinds = classes(worn, known(worn, active.day, call), many ? FEW : ORDER);
-    return `${name}${until ? `, until ${until}` : ""}${active.devices.length > 1 ? `, device ${i + 1}` : ""}: ${steps(worn)}.${kinds ? ` About: ${kinds}.` : ""}`;
+    return `${name}${until ? `, until ${until}` : ""}${active.devices.length > 1 ? `, device ${i + 1}` : ""}: ${steps(worn)}.${kinds ? ` About: ${kinds}.` : ""}${!many && worn.still ? ` Long times without moving: ${worn.still}.` : ""}`;
   });
 }
 

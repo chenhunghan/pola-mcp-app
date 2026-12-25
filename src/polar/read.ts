@@ -23,10 +23,10 @@ export function between(least: number, value: unknown, most: number): number | u
 /** "28800s", "3.000000001s" */
 export const seconds = (value: unknown): number | undefined => (typeof value === "string" ? between(0, value.trim().replace(/s$/, ""), 1e9) : between(0, value, 1e9));
 export const millis = (value: unknown): number | undefined => between(0, value, 1e12);
-const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const objects = (value: unknown): Json[] => list(value).filter(isObject);
-const object = (value: unknown): Json => (isObject(value) ? value : {});
+export const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
+export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const objects = (value: unknown): Json[] => list(value).filter(isObject);
+export const object = (value: unknown): Json => (isObject(value) ? value : {});
 /** "SLEEP_RATING_SLEPT_WELL" as "SLEPT_WELL". Undefined for what Polar doesn't know itself */
 export function word(value: unknown, start: string): string | undefined {
   const found = text(value)?.replace(start, "");
@@ -66,7 +66,7 @@ function minuteOf(value: unknown): number | undefined {
   const minutes = Number(hour) * 60 + Number(minute) + Number(second) / 60;
   return hour && minutes <= 1440 ? minutes : undefined;
 }
-const dayIn = (value: unknown): string | undefined => {
+export const dayIn = (value: unknown): string | undefined => {
   const day = text(value)?.slice(0, 10) ?? "";
   return isDay(day) ? day : undefined;
 };
@@ -95,30 +95,43 @@ const unlike = (what: string, answer: unknown): Unexpected => {
   return new Unexpected(what, looks.length > 400 ? `${looks.slice(0, 400)}…` : looks);
 };
 const isNothing = (value: unknown): boolean => value === undefined || value === null || (typeof value === "object" && Object.values(value).every(isNothing));
-/** Every list, a few levels down, with a record that has this field */
-function listsWith(own: string, value: unknown, deep = 4): unknown[][] {
+const has = (own: string[], value: unknown): value is Json => isObject(value) && own.some((name) => name in value);
+/** Every list, a few levels down, with a record that has one of these fields */
+function listsWith(own: string[], value: unknown, deep = 4): unknown[][] {
   if (typeof value !== "object" || value === null || deep === 0) return [];
-  if (Array.isArray(value) && value.some((row) => isObject(row) && own in row)) return [value];
+  if (Array.isArray(value) && value.some((row) => has(own, row))) return [value];
   return Object.values(value).flatMap((inner) => listsWith(own, inner, deep - 1));
 }
 
 /**
  * The list under these names, as in Polar's documentation. The real service
  * wraps some differently, or not at all, so otherwise it's the one list whose
- * records have the field `own`. Polar leaves a list out, or gives {} or [], when
+ * records have the field `own`, or one of them. Polar leaves a list out, or gives {} or [], when
  * there's nothing. Whatever else comes isn't an empty answer.
  */
-function rows(answer: unknown, own: string, ...names: string[]): unknown[] {
+export function rows(answer: unknown, own: string | string[], ...names: string[]): unknown[] {
   const named = names.reduce<unknown>((at, name) => (isObject(at) ? at[name] : undefined), answer);
   if (Array.isArray(named)) return named;
   if (isNothing(answer)) return [];
-  const [found, ...others] = listsWith(own, answer);
+  const [found, ...others] = listsWith([own].flat(), answer);
   if (found && !others.length) return found;
   // Without a name around it, there's no doubt what it's meant to be
   if (Array.isArray(answer) && !others.length) throw unlike("records without what they're for", answer);
   throw unlike(`an answer without ${names[0]}`, answer);
 }
-function each<T>(all: unknown[], read: (row: Json) => T | undefined): Found<T> {
+/** Every object that has one of these fields, a few levels down, without looking further inside it */
+function objectsWith(own: string[], value: unknown, deep = 4): Json[] {
+  if (typeof value !== "object" || value === null || deep === 0) return [];
+  return has(own, value) ? [value] : Object.values(value).flatMap((inner) => objectsWith(own, inner, deep - 1));
+}
+/** The same care for the one object that an answer is about. Undefined when Polar gives nothing */
+export function one(answer: unknown, own: string[], what: string): Json | undefined {
+  if (isNothing(answer)) return undefined;
+  const [found, ...others] = objectsWith(own, answer);
+  if (!found || others.length) throw unlike(`an answer without ${what}`, answer);
+  return found;
+}
+export function each<T>(all: unknown[], read: (row: Json) => T | undefined): Found<T> {
   const items = all.flatMap((row) => (isObject(row) ? (read(row) ?? []) : []) as T | T[]);
   // Something is there, so it mustn't be taken for nothing
   if (all.length && !items.length) throw unlike("records without what they're for", all);
@@ -143,7 +156,18 @@ export interface Night {
   lengthOnly: boolean;
   batteryRanOut: boolean;
   edited: boolean;
+  /** docs: 0 to 5 */
+  continuity: number | undefined;
+  long: number | undefined;
+  cycles: number | undefined;
+  /** docs: 1 to 100 each */
+  scores: [string, number][];
+  /** docs: 1 to 5, against the person's usual */
+  against: number | undefined;
+  /** Before the person changed it, when that was asked for */
+  before: { start: Local; end: Local } | undefined;
 }
+const SCORES = { "length against the goal": "sleepTimeOwnTargetScore", "length against the recommendation": "sleepTimeRecommendationScore", "long interruptions": "longInterruptionsTimeScore", continuity: "continuityScore", efficiency: "efficiencyScore", REM: "remScore", "deep sleep": "n3Score" } as const;
 export const readSleepDays = (answer: unknown): Found<string> => each(rows(answer, "sleepDate", "nightSleeps"), (row) => dayIn(row["sleepDate"]));
 export const readNights = (answer: unknown): Found<Night> =>
   each(rows(answer, "sleepDate", "nightSleeps"), (row) => {
@@ -153,6 +177,8 @@ export const readNights = (answer: unknown): Found<Night> =>
     const [phases, breaks, analysis] = [object(evaluation["phaseDurations"]), object(evaluation["interruptions"]), object(evaluation["analysis"])];
     const kind = word(evaluation["sleepType"], "SLEEP_TYPE_");
     const lengthOnly = kind === "SLEEP_TIME_ONLY";
+    const [before, cycles] = [object(object(row["originalSleepResult"])["hypnogram"]), objects(object(row["sleepResult"])["sleepCycles"]).length];
+    const [start, end] = [localTime(before["sleepStart"]), localTime(before["sleepEnd"])];
     const stages = { light: seconds(phases["light"]), deep: seconds(phases["deep"]), rem: seconds(phases["rem"]) };
     return {
       day,
@@ -169,7 +195,13 @@ export const readNights = (answer: unknown): Found<Night> =>
       score: between(1, score["sleepScore"], 100),
       lengthOnly,
       batteryRanOut: bed["batteryRanOut"] === true,
-      edited: Boolean(num(bed["sleepStartOffsetSeconds"]) || num(bed["sleepEndOffsetSeconds"])),
+      continuity: lengthOnly ? undefined : between(0.1, analysis["continuityIndex"], 5),
+      long: lengthOnly ? undefined : between(0, breaks["longCount"], 1000),
+      cycles: lengthOnly || !cycles ? undefined : cycles,
+      scores: Object.entries(SCORES).flatMap(([name, field]): [string, number][] => ((v) => (v === undefined ? [] : [[name, v]]))(between(1, score[field], 100))),
+      against: between(1, score["scoreRate"], 5),
+      before: start && end ? { start, end } : undefined,
+      edited: start !== undefined || Boolean(num(bed["sleepStartOffsetSeconds"]) || num(bed["sleepEndOffsetSeconds"])),
     };
   });
 
@@ -179,15 +211,37 @@ export interface Recharge {
   day: string;
   /** 1 to 6 */
   level: number | undefined;
+  /** docs: 1 to 5, against the person's usual */
+  against: number | undefined;
   ans: number | undefined;
   hrv: number | undefined;
   usualHrv: number | undefined;
+  /** How far the usual goes up and down: one standard deviation */
+  spread: number | undefined;
   pulse: number | undefined;
   breathing: number | undefined;
   tips: string[];
+  /** Through the night, when they were asked for */
+  courses: { hrv: Course[]; breathing: Course[] };
+}
+/** Values at even distances */
+export interface Course {
+  start: Local;
+  /** In seconds */
+  every: number;
+  /** Undefined where nothing was measured */
+  values: (number | undefined)[];
 }
 /** 60,000 divided by the interval, which is a guess for the unit: only when the result can be true */
 const perMinute = (interval: unknown, least: number, most: number): number | undefined => between(least, 60_000 / (between(1, interval, 1e6) ?? NaN), most);
+/** docs: a list of stretches */
+function coursesOf(value: unknown, name: string, least: number, most: number): Course[] {
+  return objects(value).flatMap((part): Course[] => {
+    const [start, every] = [localTime(part["startTime"]), seconds(part["sampleInterval"])];
+    const values = list(part[name]).map((v) => between(least, v, most));
+    return start && every && values.some((v) => v !== undefined) ? [{ start, every, values }] : [];
+  });
+}
 export const readRecharges = (answer: unknown): Found<Recharge> =>
   each(rows(answer, "sleepResultDate", "nightlyRechargeResults", "nightlyRechargeResults"), (row) => {
     const day = dayIn(row["sleepResultDate"]);
@@ -195,12 +249,16 @@ export const readRecharges = (answer: unknown): Found<Recharge> =>
       day && {
         day,
         level: between(1, row["recoveryIndicator"], 6),
-        ans: between(-10, row["ansStatus"], 10),
+        against: between(1, row["ansRate"], 5),
+        // docs: usually −10 to 10, and up to 15.7
+        ans: between(-15.7, row["ansStatus"], 15.7),
         hrv: between(1, row["meanNightlyRecoveryRmssd"], 500),
         usualHrv: between(1, row["meanBaselineRmssd"], 500),
+        spread: between(1, row["sdBaselineRmssd"], 200),
         pulse: perMinute(row["meanNightlyRecoveryRri"], 25, 120),
         breathing: perMinute(row["meanNightlyRecoveryRespirationInterval"], 4, 40),
         tips: ["exerciseTip", "sleepTip", "vitalityTip"].flatMap((name) => quote(row[name], 160) ?? []),
+        courses: { hrv: coursesOf(row["hrvSamples"], "hrvValues", 1, 500), breathing: coursesOf(row["breathingRateSamples"], "breathingRateValues", 4, 40) },
       }
     ) || undefined;
   });
@@ -220,7 +278,7 @@ export interface Workout {
   most: number | undefined;
   sport: string | undefined;
 }
-const idOf = (value: unknown): string | undefined => {
+export const idOf = (value: unknown): string | undefined => {
   const id = object(value)["id"];
   return typeof id === "number" ? String(id) : text(id)?.trim().slice(0, 60);
 };
@@ -237,10 +295,24 @@ export interface Load {
   value: number;
   level: string | undefined;
 }
+export interface Zone {
+  time: number | undefined;
+  low: number | undefined;
+  high: number | undefined;
+}
+const zonesIn = (row: Json, type: string, most: number): Zone[] =>
+  objects(objects(row["zones"]).find((z) => z["type"] === `ZONE_TYPE_${type}`)?.["zones"]).map((z) => ((time) => ({ time: time === undefined ? undefined : time / 1000, low: between(0, z["lowerLimit"], most), high: between(1, z["higherLimit"], most) }))(millis(z["inZone"])));
 export interface Part extends ReturnType<typeof effort> {
   climb: number | undefined;
-  /** Minutes in each heart rate zone, in seconds */
-  zones: (number | undefined)[];
+  descent: number | undefined;
+  sprints: number | undefined;
+  fuel: { fat: number; carbo: number | undefined } | undefined;
+  /** docs: named after TrainingPeaks. Power in watts */
+  peaks: { power: number | undefined; intensity: number | undefined; stress: number | undefined };
+  swim: { pools: number | undefined; pool: number | undefined; strokes: number | undefined; styles: { name: string; metres: number | undefined; swolf: number | undefined }[] } | undefined;
+  /** The time in each heart rate zone, in seconds, and its limits */
+  zones: Zone[];
+  powerZones: Zone[];
   laps: { length: number | undefined; metres: number | undefined; pulse: number | undefined }[];
   power: { average: number; most: number | undefined } | undefined;
   cadence: number | undefined;
@@ -254,6 +326,9 @@ export interface Detailed extends Workout {
   name: string | undefined;
   note: string | undefined;
   comments: string[];
+  /** docs: 0 to 1, and not which end is the better one */
+  feeling: number | undefined;
+  test: { kind: string; vo2max: number | undefined; speed: number | undefined; power: number | undefined; threshold: number | undefined; before: number | undefined; level: string | undefined } | undefined;
   benefit: string | undefined;
   /** In seconds */
   recovery: number | undefined;
@@ -266,6 +341,7 @@ const statistic = (value: unknown, type: string): Json => objects(object(value)[
 function readPart(row: Json): Part {
   const [laps, average] = [object(row["laps"]), between(1, statistic(row["statistics"], "POWER")["avg"], 5000)];
   const sets = new Map<string, number>();
+  const [swim, peaks, fat] = [object(object(row["statistics"])["swimmingStatistics"]), object(object(row["statistics"])["trainingPeaksStatistics"]), between(1, row["fatPercentage"], 100)];
   const rounds = objects(object(row["strengthTrainingResults"])["completedRounds"]);
   for (const set of rounds.flatMap((round) => objects(round["completedSets"]))) {
     if (set["type"] !== "SET_TYPE_WORK") continue;
@@ -275,7 +351,13 @@ function readPart(row: Json): Part {
   return {
     ...effort(row),
     climb: between(0, row["ascentMeters"], 20_000),
-    zones: objects(objects(row["zones"]).find((z) => z["type"] === "ZONE_TYPE_HEART_RATE")?.["zones"]).map((z) => (millis(z["inZone"]) === undefined ? undefined : millis(z["inZone"])! / 1000)),
+    zones: zonesIn(row, "HEART_RATE", 260),
+    powerZones: zonesIn(row, "POWER", 5000),
+    descent: between(0, row["descentMeters"], 20_000),
+    sprints: between(1, row["sprintCounter"], 65_535),
+    fuel: fat === undefined ? undefined : { fat, carbo: between(1, row["carboPercentage"], 100) },
+    peaks: { power: between(1, peaks["normalizedPower"], 2000), intensity: between(0.01, peaks["intensityFactor"], 5), stress: between(0.1, peaks["trainingStressScore"], 2000) },
+    swim: Object.keys(swim).length ? { pools: between(1, swim["poolsSwum"], 10_000), pool: between(5, swim["poolLength"], 200), strokes: between(1, swim["totalStrokeCount"], 1e6), styles: objects(swim["swimmingStyles"]).flatMap((s) => ((name) => (name ? [{ name, metres: between(1, s["distanceMeters"], 1e6), swolf: between(1, s["swolfAvg"], 1000) }] : []))(word(s["style"], "SWIMMING_STYLE_"))) } : undefined,
     laps: (objects(laps["laps"]).length ? objects(laps["laps"]) : objects(laps["autoLaps"])).map((lap) => ({ length: effort(lap).length, metres: effort(lap).metres, pulse: between(20, statistic(lap["statistics"], "HEART_RATE")["avg"], 250) })),
     power: average === undefined ? undefined : { average, most: between(1, statistic(row["statistics"], "POWER")["max"], 5000) },
     cadence: between(1, statistic(row["statistics"], "CADENCE")["avg"], 400),
@@ -293,6 +375,13 @@ const readLoad = (report: Json, name: string): Load | undefined => {
   const level = word(report[`${name}LoadInterpretation`], "LOAD_INTERPRETATION_");
   return value === undefined || level === "NOT_AVAILABLE" ? undefined : { value, level };
 };
+/** docs: only one of them is there */
+function testOf(results: Json): Detailed["test"] {
+  const found = (["running", "cycling", "walking"] as const).find((kind) => isObject(results[`${kind}Test`]));
+  if (!found) return undefined;
+  const t = object(results[`${found}Test`]);
+  return { kind: found, vo2max: between(5, t["vo2max"] ?? t["vo2Max"], 100), speed: between(2, t["maxAerobicSpeedKmh"], 60), power: between(30, t["maxAerobicPower"], 1500), threshold: between(30, t["functionalThresholdPower"], 1000), before: between(30, t["previousFunctionalThresholdPower"], 1000), level: word(t["fitnessClass"], "FITNESS_CLASS_") };
+}
 export const readDetailed = (answer: unknown): Found<Detailed> =>
   each(rows(answer, "startTime", "trainingSessions"), (row) => {
     const workout = readWorkout(row);
@@ -303,6 +392,8 @@ export const readDetailed = (answer: unknown): Found<Detailed> =>
       ...workout,
       name: quote(row["name"], 100),
       note: quote(row["note"], 500),
+      feeling: between(0, row["feeling"], 1),
+      test: testOf(object(row["testResults"])),
       comments: objects(row["comments"]).flatMap((c) => {
         const said = quote(c["note"], 200);
         return said ? [`${c["fromOtherUser"] === true ? "from somebody else " : ""}${said}`] : [];
@@ -325,6 +416,8 @@ export interface Worn {
   steps: number | undefined;
   /** When each class began, in minutes of the day, in their order */
   classes: { from: number; is: Class }[];
+  /** How often Polar noted a long time without moving */
+  still: number;
   /** The last minute that's known of */
   until: number;
 }
@@ -348,11 +441,12 @@ export const readActivity = (answer: unknown): Found<Active> =>
           return from === undefined ? [] : [{ from, is: CLASSES[word(info["activityClass"], "ACTIVITY_CLASS_") ?? ""] ?? ("unknown" as const) }];
         })
         .sort((a, b) => a.from - b.from);
+      const still = parts.reduce((sum, p) => sum + objects(p["inactivityInfos"]).length, 0);
       const ends = counts.flatMap((c) => {
         const [from, each] = [minuteOf(c["startTime"]), millis(c["interval"])];
         return from === undefined || each === undefined ? [] : [from + (list(c["steps"]).length * each) / 60_000];
       });
-      return { device: text(object(own["deviceReference"])["deviceId"]) ?? "", steps: samples.length ? samples.reduce((sum, n) => sum + n, 0) : undefined, classes, until: Math.min(1440, Math.max(0, ...ends, ...classes.map((c) => c.from))) };
+      return { device: text(object(own["deviceReference"])["deviceId"]) ?? "", steps: samples.length ? samples.reduce((sum, n) => sum + n, 0) : undefined, classes, still, until: Math.min(1440, Math.max(0, ...ends, ...classes.map((c) => c.from))) };
     });
     return { day, devices };
   });
@@ -384,10 +478,11 @@ export interface Test {
   jump?: Json;
   oxygen?: Json;
   ecg?: Json;
+  beats?: Json;
 }
 export const readTests = (answer: unknown): Found<Test> =>
   each(rows(answer, "startTime", "data", "tests"), (row) => {
-    const names = { fitness: "fitnessTestResult", orthostatic: "orthostaticTestResult", jump: "jumpTestResult", oxygen: "spo2TestResult", ecg: "ecgTestResult" } as const;
+    const names = { fitness: "fitnessTestResult", orthostatic: "orthostaticTestResult", jump: "jumpTestResult", oxygen: "spo2TestResult", ecg: "ecgTestResult", beats: "rrRecording" } as const;
     const day = localTime(row["startTime"])?.day ?? dayIn(row["startTime"]);
     return day ? { day, ...Object.fromEntries(Object.entries(names).flatMap(([own, name]) => (isObject(row[name]) ? [[own, row[name]]] : []))) } : undefined;
   });
@@ -410,19 +505,25 @@ export const readWarmth = (answer: unknown): Found<Warmth> =>
 
 // Plans, sports, devices
 
-export interface Plan {
-  day: string;
-  clock: string | undefined;
+/** What a workout that's planned or saved is meant to be */
+export interface Goal {
   name: string | undefined;
   about: string | undefined;
   sport: string | undefined;
-  done: boolean | undefined;
   /** In seconds, when the goal is a length */
   length: number | undefined;
   metres: number | undefined;
+  kcal: number | undefined;
   phases: string[];
+  /** Ids of the routes that it follows */
+  routes: string[];
 }
-const digits = (value: unknown): string | undefined => (typeof value === "number" ? String(value) : text(value)?.trim());
+export interface Plan extends Goal {
+  day: string;
+  clock: string | undefined;
+  done: boolean | undefined;
+}
+export const digits = (value: unknown): string | undefined => (typeof value === "number" ? String(value) : text(value)?.trim());
 function phaseOf(phase: Json): string {
   const inner = objects(phase["phaseOrRepeat"]);
   const times = between(2, phase["repeatCount"], 99);
@@ -434,6 +535,24 @@ function phaseOf(phase: Json): string {
   const unit = word(intensity["type"], "NONE")?.replace("_ZONES", "").replace("_", " ").toLowerCase();
   return `${size}${unit && low !== undefined ? ` in ${unit} zone ${low}${high !== undefined && high !== low ? `–${high}` : ""}` : ""}`;
 }
+/** `own`: where its name is */
+function goalOf(own: Json, row: Json): Goal {
+  const parts = objects(row["exercise"]);
+  const sum = (values: (number | undefined)[]) => (values.length && values.every((v) => v !== undefined && v > 0) ? values.reduce<number>((all, v) => all + (v ?? 0), 0) : undefined);
+  const length = sum(parts.map((p) => millis(p["duration"])));
+  return {
+    name: quote(own["name"], 60),
+    about: quote(own["description"], 200),
+    sport: digits(own["sportId"]) ?? digits(parts[0]?.["sportId"]),
+    length: length === undefined ? undefined : length / 1000,
+    metres: sum(parts.map((p) => num(p["distance"]))),
+    kcal: sum(parts.map((p) => num(p["kiloCalories"]))),
+    phases: parts.flatMap((p) => objects(p["phaseOrRepeat"])).map(phaseOf),
+    // docs: a number of up to 20 digits, as text. It becomes part of an address
+    routes: parts.flatMap((p) => /^[1-9]\d{0,19}$/.exec(digits(p["routeId"]) ?? "")?.[0] ?? []),
+  };
+}
+export const readSaved = (answer: unknown): Found<Goal> => each(rows(answer, "favorite", "favoriteTarget"), (row) => (isObject(row["favorite"]) ? goalOf(row["favorite"], row) : undefined));
 export const readPlans = (answer: unknown): Found<Plan> =>
   each(rows(answer, "session", "trainingTarget"), (row) => {
     const session = object(row["session"]);
@@ -441,19 +560,11 @@ export const readPlans = (answer: unknown): Found<Plan> =>
     const [year, month, date, hour, minute] = ["year", "month", "day", "hour", "min"].map((name) => num(s[name]));
     const day = `${year}-${two(month ?? 0)}-${two(date ?? 0)}`;
     if (!isDay(day)) return undefined;
-    const parts = objects(row["exercise"]);
-    const sum = (values: (number | undefined)[]) => (values.length && values.every((v) => v !== undefined && v > 0) ? values.reduce<number>((all, v) => all + (v ?? 0), 0) : undefined);
-    const length = sum(parts.map((p) => millis(p["duration"])));
     return {
+      ...goalOf(session, row),
       day,
       clock: hour === undefined ? undefined : `${hour}:${two(minute ?? 0)}`,
-      name: quote(session["name"], 60),
-      about: quote(session["description"], 200),
-      sport: digits(session["sportId"]) ?? digits(parts[0]?.["sportId"]),
       done: typeof session["done"] === "boolean" ? session["done"] : undefined,
-      length: length === undefined ? undefined : length / 1000,
-      metres: sum(parts.map((p) => num(p["distance"]))),
-      phases: parts.flatMap((p) => objects(p["phaseOrRepeat"])).map(phaseOf),
     };
   });
 
@@ -473,6 +584,7 @@ export function readWatches(answer: unknown): string[] {
   return each(rows(answer, "productVariant", "devicesData"), (row) => {
     const name = quote(object(row["productVariant"])["productDescription"], 60)?.slice(1, -1);
     const uuid = object(row["deviceReference"])["uuid"];
-    return name && `${name}${uuid !== undefined && archived.includes(uuid) ? " (not in use)" : ""}`;
+    const firmware = quote(row["firmwareVersion"], 20)?.slice(1, -1);
+    return name && `${name}${firmware ? ` (firmware ${firmware})` : ""}${uuid !== undefined && archived.includes(uuid) ? " (not in use)" : ""}`;
   }).items.filter(Boolean) as string[];
 }

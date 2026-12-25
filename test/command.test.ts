@@ -1,13 +1,15 @@
 /** The built command, as assistants and people start it. Its pages have the one address that Polar knows, so these run one after another. */
 import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
 import { openStore, thisComputer, tryLock } from "../src/files.js";
 import { POLAR_WORDS } from "../src/words.js";
-import { computer } from "./support/computer.js";
+import { computer, WITH_WAITING } from "./support/computer.js";
 import { heading } from "./support/server.js";
 import { call, onDisk, until } from "./support/setup.js";
+
+vi.setConfig({ testTimeout: WITH_WAITING });
 
 describe("an assistant", () => {
   test("gets the tools, answers, and nothing on the disk that can be read", async () => {

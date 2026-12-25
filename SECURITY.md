@@ -12,6 +12,7 @@ Problems at Polar, Cloudflare, GitHub or an assistant belong with them.
 
 - **It's never written down.** An answer is made in memory from what Polar sends, and is gone after that. There's no log and no telemetry.
 - **It's only read when an assistant asks,** which can be in a routine you've set up. Nothing runs in the background, not even to keep the sign-in alive.
+- **Who you are stays out of it.** With your settings Polar also gives your name, email, phone, address, birthday, sex, consents and clubs. The program reads only body values, goals and settings from that answer, and never passes on the rest. Of a planned route it tells the length and height, not its name or where it goes. The names that you gave to workouts, plans and favourites are told, so that you can tell them apart: when you named one after a place, your assistant reads that.
 - **It can't be changed:** the only things ever sent are questions, and what the sign-in needs.
 - **Your assistant keeps what it was told**, in its chat history and by its company's rules. This program has no say in that.
 
@@ -32,10 +33,10 @@ Polar is asked at most 40 times for one question of an assistant, and 4 at a tim
 | What | Until |
 | --- | --- |
 | Your client ID and secret from Polar | You press **Delete everything**. After you save others, the old ones stay with the sign-in they made until you connect again, and up to an hour in an attempt to connect |
-| The sign-in: two tokens, when the first ends, which kinds of data you allowed, when you connected | You disconnect, or Polar ends it |
+| The sign-in: two tokens, when the first ends, which kinds of data were asked for and allowed, when you connected | You disconnect, or Polar ends it |
 | Your time zone, as your browser gave it | You disconnect |
 | That Polar ended the sign-in | You connect again, or disconnect |
-| An attempt to connect, with its one-time code for the way back | An hour |
+| An attempt to connect, with its one-time code for the way back and the kinds of data it asks for | An hour |
 | Until when Polar asked to wait | An hour, or as long as Polar asked, a day at most |
 | Polar's names of sports | 30 days |
 | On Cloudflare: a fingerprint of your PIN, to notice a new one, how often the settings were closed, and the key that everything is encrypted with | You delete the server |

@@ -46,6 +46,18 @@ export function startOf(day: string, zone: string): number {
   return localOf(at, zone).day < day ? at + 3_600_000 : at;
 }
 
+/** The moment when a clock there shows this many minutes. In an hour that comes twice, one of the two; in one that's left out, just after it */
+export function momentOf(day: string, minutes: number, zone: string): number {
+  const wanted = Date.parse(`${day}T00:00:00Z`) + minutes * 60_000;
+  let at = wanted;
+  for (let i = 0; i < 2; i++) {
+    const { day: there, clock } = localOf(at, zone);
+    const [h = 0, m = 0] = clock.split(":").map(Number);
+    at += wanted - (Date.parse(`${there}T00:00:00Z`) + (h * 60 + m) * 60_000) - (((at % 60_000) + 60_000) % 60_000);
+  }
+  return at;
+}
+
 /** "25 December", with the year when it isn't this one */
 export const longDay = (day: string, today: string): string => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}${day.slice(0, 4) === today.slice(0, 4) ? "" : ` ${day.slice(0, 4)}`}`;
 /** "25 Dec" */

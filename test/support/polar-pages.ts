@@ -1,6 +1,7 @@
 /** Every page about Polar, once: on Cloudflare and on a person's own computer, which show the same ones. */
 import { expect } from "vitest";
 import type { Language } from "../../src/html.js";
+import { BASIC, scopesOf } from "../../src/polar/names.js";
 import { POLAR_WORDS } from "../../src/words.js";
 import type { FakePolar } from "../emulator/polar.js";
 import type { seePage } from "./pages.js";
@@ -48,12 +49,25 @@ export async function everyPolarPage(o: {
   expect([saved.status, saved.headers.get("Location")]).toEqual([303, expect.stringContaining("show=connect")]);
   const connect = await see(get(""), w.connectTitle, { words: 70 });
   expect(connect).not.toContain(secret);
-  expect(await see(get("?show=address"), w.addressError, named)).toContain(o.back);
+  const help = await see(get("?show=error"), w.polarError, named);
+  // Polar may only show an error itself when a key allows less, and never send the person back
+  for (const text of [o.back, "basic=1"]) expect(help).toContain(text);
 
   const starts = async () => (await get("go")).headers.get("Location")!;
   await see(o.returns(fake.allowAt(await starts(), { no: true })), w.noTitle);
-  await see(o.returns(fake.allowAt(await starts(), { error: "invalid_scope" })), w.scopeTitle, {}, 409);
-  await see(o.returns(fake.allowAt(await starts(), { error: "server_error" })), w.failedTitle, {}, 409);
+  // A key from before the newer kinds: Polar refuses all of it, and the person goes on with the rest
+  fake.apps.get(id)!.scopes = scopesOf(BASIC);
+  const less = await see(o.returns(fake.allowAt(await starts())), w.scopeTitle, {}, 409);
+  expect(less).toMatch(/class="go" href="[^"]*basic=1/);
+  const basic = async () => (await get("go?basic=1")).headers.get("Location")!;
+  const without = await see(o.returns(fake.allowAt(await basic())), w.doneTitle);
+  expect(without).toContain(w.notInKey(`${w.kinds.diary}, ${w.kinds.beats}, ${w.kinds.wearing}${w.andMore}`));
+  await see(get(""), w.doneTitle, { words: 50 });
+  // One that allows even less: there's nothing smaller to ask for
+  fake.apps.get(id)!.scopes = ["sleep:read"];
+  expect(await see(o.returns(fake.allowAt(await basic())), w.scopeTitle, {}, 409)).not.toContain("basic=1");
+  fake.apps.get(id)!.scopes = undefined;
+  expect(await see(o.returns(fake.allowAt(await starts(), { error: "server_error" })), w.failedTitle, {}, 409)).toContain("basic=1");
   const late = new URL(fake.allowAt(await starts()));
   late.searchParams.set("code", "another");
   await see(o.returns(late.href), w.lateTitle, {}, 409);

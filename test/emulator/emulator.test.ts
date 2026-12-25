@@ -1,6 +1,7 @@
 /** The imitation itself: that it has the rules which docs/polar.md lists. A program that breaks one must fail against it. */
 import { describe, expect, test } from "vitest";
 import { exchange, pageOf, renew } from "../../src/polar/auth.js";
+import { KINDS, scopesOf } from "../../src/polar/names.js";
 import { BACK, FRIDAY } from "../support/here.js";
 import { FakePolar } from "./polar.js";
 
@@ -9,7 +10,7 @@ async function signedIn(more: (fake: FakePolar) => void = () => undefined) {
   fake.now = () => FRIDAY;
   more(fake);
   const client = fake.register(BACK);
-  const back = new URL(fake.allowAt(pageOf(client, BACK, "s")));
+  const back = new URL(fake.allowAt(pageOf(client, BACK, "s", scopesOf(KINDS))));
   const code = back.searchParams.get("code")!;
   const tokens = await exchange(fake.send, client, code, BACK, () => FRIDAY);
   const get = async (path: string, access = tokens.access) => {
@@ -37,6 +38,9 @@ describe("dates, as strict as the real one", () => {
     ["/activity/list?from=2026-12-01&to=2026-12-03&features=samples", 400],
     ["/continuous-samples?from=2026-12-01&to=2026-12-02&features=heart-rate-samples", 200],
     ["/training-target/calendar-targets?fromDate=2026-12-01&toDate=2026-12-20", 400],
+    ["/calendar/list?from=2026-12-01&to=2026-12-20&features=weight", 400],
+    [`/calendar/list?from=2026-12-01${T}&to=2026-12-20${T}&features=weight&features=notes`, 200],
+    [`/calendar/list?from=2026-09-01${T}&to=2026-12-20${T}&features=weight`, 400],
     ["/user/profile", 404],
   ])("%s gives %i", async (path, status) => {
     expect((await (await signedIn()).get(path)).status).toBe(status);
@@ -64,7 +68,7 @@ describe("sign-in", () => {
   test("the wrong secret, and another return address", async () => {
     const { fake, client } = await signedIn();
     await expect(exchange(fake.send, { ...client, secret: "no" }, "x", BACK, fake.now)).rejects.toMatchObject({ why: "client" });
-    expect(() => fake.allowAt(pageOf(client, `${BACK}/`, "s"))).toThrow("address");
+    expect(() => fake.allowAt(pageOf(client, `${BACK}/`, "s", scopesOf(KINDS)))).toThrow("address");
   });
   test("an old refresh token is dead, unless a switch says otherwise", async () => {
     const { fake, client, tokens } = await signedIn();
@@ -77,7 +81,7 @@ describe("sign-in", () => {
   test("what the person left out is refused", async () => {
     const fake = new FakePolar();
     const client = fake.register(BACK);
-    const back = new URL(fake.allowAt(pageOf(client, BACK, "s"), { without: ["sleep:read"] }));
+    const back = new URL(fake.allowAt(pageOf(client, BACK, "s", scopesOf(KINDS)), { without: ["sleep:read"] }));
     const tokens = await exchange(fake.send, client, back.searchParams.get("code")!, BACK, Date.now);
     expect(tokens.scopes).not.toContain("sleep:read");
     const { status } = await fake.send({ method: "GET", url: new URL("https://www.polaraccesslink.com/v4/data/sleeps?from=2026-12-01&to=2026-12-03"), headers: { Authorization: `Bearer ${tokens.access}` }, ms: 1000 });

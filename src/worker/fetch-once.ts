@@ -3,10 +3,10 @@
  * answer elsewhere. When a connection that was used before breaks off, it sends
  * a GET again by itself, which does no harm here, and never a POST.
  */
-import { MOST_BYTES, NoAnswer, type Send, TOO_LARGE, waitOf } from "../polar/send.js";
+import { MOST_BYTES, NoAnswer, type Send, tooLarge, waitOf } from "../polar/send.js";
 import { Unexpected } from "../tell.js";
 
-export const fetchOnce: Send = async ({ method, url, headers, body, ms }) => {
+export const fetchOnce: Send = async ({ method, url, headers, body, ms, most = MOST_BYTES }) => {
   // Not AbortSignal.timeout(): that would keep the object awake for all this time, also after the answer
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(), ms);
@@ -15,7 +15,7 @@ export const fetchOnce: Send = async ({ method, url, headers, body, ms }) => {
     const chunks: Uint8Array[] = [];
     let size = 0;
     for await (const chunk of res.body ?? []) {
-      if ((size += chunk.length) > MOST_BYTES) throw new Unexpected(TOO_LARGE);
+      if ((size += chunk.length) > most) throw new Unexpected(tooLarge(most));
       chunks.push(chunk);
     }
     return { status: res.status, wait: waitOf((name) => res.headers.get(name) ?? undefined), body: Buffer.concat(chunks).toString("utf8") };

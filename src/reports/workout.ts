@@ -1,10 +1,12 @@
 import { addDays, longDay, type Period } from "../days.js";
 import type { Call } from "../polar/client.js";
-import { type Detailed, type Load, type Part, readDetailed } from "../polar/read.js";
-import { clockLength, count, distance, length, lines, noneFor, number, oddLine, parts, plain, tooOld } from "../say.js";
+import { type Detailed, type Load, type Part, readDetailed, type Zone } from "../polar/read.js";
+import { clockLength, count, distance, fixed, length, lines, noneFor, number, oddLine, parts, plain, tooOld } from "../say.js";
 import { listed, midnight, noWorkout, PATH, pulse, Sports, workouts } from "./workouts.js";
 
 const FEATURES = ["training-load-report", "laps", "hill-splits", "statistics", "zones", "pause-times", "strength-training-results", "comments"];
+/** seen live by another project, together with the others */
+const MORE = ["test-results"];
 const MOST_LAPS = 40;
 /** Someone who is faster than this isn't told a pace */
 const FAST_KMH = 16;
@@ -26,13 +28,22 @@ function lapsOf(part: Part): string | undefined {
   const shown = part.laps.slice(0, MOST_LAPS).map((lap, i) => `${i + 1}. ${parts([lap.metres !== undefined && distance(lap.metres), lap.length === undefined ? "?" : clockLength(lap.length)].filter(Boolean).join(" "), lap.pulse !== undefined && `pulse ${number(lap.pulse)}`)}`);
   return `Laps: ${shown.join(" · ")}${part.laps.length > MOST_LAPS ? ` · and ${part.laps.length - MOST_LAPS} more laps that aren't shown` : ""}.`;
 }
+const zone = (z: Zone, i: number, unit: string): string => `${i + 1}${z.low !== undefined && z.high !== undefined ? ` (${number(z.low)}–${number(z.high)}${unit})` : ""}: ${z.time === undefined ? "?" : length(z.time)}`;
+function swum(s: NonNullable<Part["swim"]>): string | undefined {
+  const styles = s.styles.map((one) => `${plain(one.name)}${one.metres === undefined ? "" : ` ${distance(one.metres)}`}${one.swolf === undefined ? "" : `, SWOLF ${number(one.swolf)}`}`);
+  const said = [parts(s.pools !== undefined && `${count(s.pools, "pool length")}${s.pool === undefined ? "" : ` of ${number(s.pool)} m`}`, s.strokes !== undefined && count(s.strokes, "stroke")), ...styles].filter(Boolean).join("; ");
+  return said ? `Swimming: ${said}.` : undefined;
+}
 function partLines(part: Part): (string | false | undefined)[] {
   const paused = part.pauses.reduce((sum, s) => sum + s, 0);
   const sets = [...part.sets];
   return [
-    part.zones.some((z) => z) && `Heart rate zones: ${part.zones.map((z, i) => `${i + 1}: ${z === undefined ? "?" : length(z)}`).join(", ")}.`,
-    [part.power && `Power ${number(part.power.average)} W${part.power.most === undefined ? "" : ` (max ${number(part.power.most)})`}.`, part.cadence !== undefined && `Cadence ${number(part.cadence)}.`, part.runningIndex !== undefined && `Running Index ${number(part.runningIndex)}.`, part.pauses.length > 0 && `Paused ${length(paused)} in ${count(part.pauses.length, "pause")}.`].filter(Boolean).join(" "),
+    part.zones.some((z) => z.time) && `Heart rate zones: ${part.zones.map((z, i) => zone(z, i, "")).join(", ")}.`,
+    part.powerZones.some((z) => z.time) && `Power zones: ${part.powerZones.map((z, i) => zone(z, i, "")).join(", ")}.`,
+    [part.power && `Power ${number(part.power.average)} W${part.power.most === undefined ? "" : ` (max ${number(part.power.most)})`}.`, part.cadence !== undefined && `Cadence ${number(part.cadence)}.`, part.peaks.power !== undefined && `Normalized power ${number(part.peaks.power)} W.`, part.peaks.intensity !== undefined && `Intensity factor ${fixed(part.peaks.intensity, 2)}.`, part.peaks.stress !== undefined && `Training stress score ${number(part.peaks.stress)}.`, part.runningIndex !== undefined && `Running Index ${number(part.runningIndex)}.`, part.pauses.length > 0 && `Paused ${length(paused)} in ${count(part.pauses.length, "pause")}.`].filter(Boolean).join(" "),
     part.rounds > 0 && `Strength: ${count(part.rounds, "round")}${sets.length ? `; ${sets.slice(0, 15).map(([name, n]) => `${name} ${count(n, "set")}`).join(", ")}` : ""}.`,
+    [part.sprints !== undefined && `${count(part.sprints, "sprint")}.`, part.fuel && `Energy from fat ${number(part.fuel.fat)} %${part.fuel.carbo === undefined ? "" : `, carbohydrates ${number(part.fuel.carbo)} %`}.`].filter(Boolean).join(" "),
+    part.swim && swum(part.swim),
     lapsOf(part),
   ];
 }
@@ -43,7 +54,7 @@ function told(w: Detailed, sports: Sports, today: string): string {
   const { cardio, muscle, perceived, felt } = w.loads;
   const loads = parts(load("cardio", cardio), load("muscle", muscle), load("perceived", perceived, felt));
   return lines(
-    `${longDay(w.day, today)} ${w.clock}${w.name ? ` ${w.name}` : ""}: ${parts(sport, w.length === undefined ? "length not known" : length(w.length), w.metres !== undefined && distance(w.metres), one && pace(w.length, w.metres, sport), one?.climb !== undefined && `climb ${number(one.climb)} m`, w.kcal !== undefined && `${number(w.kcal)} kcal`)}.`,
+    `${longDay(w.day, today)} ${w.clock}${w.name ? ` ${w.name}` : ""}: ${parts(sport, w.length === undefined ? "length not known" : length(w.length), w.metres !== undefined && distance(w.metres), one && pace(w.length, w.metres, sport), one?.climb !== undefined && `climb ${number(one.climb)} m`, one?.descent !== undefined && `descent ${number(one.descent)} m`, w.kcal !== undefined && `${number(w.kcal)} kcal`)}.`,
     pulse(w) && `${pulse(w)![0]!.toUpperCase()}${pulse(w)!.slice(1)}.`,
     loads ? `Load: ${loads}.` : w.load !== undefined ? `Training load ${number(w.load)}. Polar gave no more about it.` : "Load not given.",
     [w.benefit && `Polar's feedback: ${plain(w.benefit)}.`, w.recovery !== undefined && `Recovery time ${length(w.recovery)}.`].filter(Boolean).join(" "),
@@ -54,6 +65,8 @@ function told(w: Detailed, sports: Sports, today: string): string {
           `Part ${i + 1}: ${parts(sports.name(part.sport), part.length !== undefined && length(part.length), part.metres !== undefined && distance(part.metres), pace(part.length, part.metres, sports.name(part.sport)), part.climb !== undefined && `climb ${number(part.climb)} m`)}.`,
           ...partLines(part),
         ])),
+    w.test && `Performance test (${w.test.kind}): ${parts(w.test.vo2max !== undefined && `VO2max ${number(w.test.vo2max)}`, w.test.level && plain(w.test.level), w.test.speed !== undefined && `maximum aerobic speed ${fixed(w.test.speed)} km/h`, w.test.power !== undefined && `maximum aerobic power ${number(w.test.power)} W`, w.test.threshold !== undefined && `functional threshold power ${number(w.test.threshold)} W${w.test.before === undefined ? "" : ` (before: ${number(w.test.before)})`}`) || "result not given"}.`,
+    w.feeling !== undefined && `The person's feeling: ${fixed(w.feeling, 2)} on a scale from 0 to 1. Polar doesn't say here which end is the better one.`,
     w.note && `Note: ${w.note}`,
     ...w.comments.slice(0, 5).map((c) => `Comment ${c}`),
   );
@@ -70,7 +83,8 @@ export async function workoutReport(call: Call, day: string | undefined, id: str
     listOdd = odd;
     [day, id] = [found.day, found.id];
   }
-  const detailed = readDetailed(await call.get("workouts", PATH, [["from", midnight(day)], ["to", midnight(addDays(day, 1))], ...FEATURES.map((f) => ["features", f])]));
+  const { body, without } = await call.getMore("workouts", PATH, [["from", midnight(day)], ["to", midnight(addDays(day, 1))], ...FEATURES.map((f) => ["features", f])], MORE);
+  const detailed = readDetailed(body);
   const odd = detailed.odd + listOdd;
   const all = detailed.items.filter((w) => w.day === day);
   if (!all.length) {
@@ -79,6 +93,6 @@ export async function workoutReport(call: Call, day: string | undefined, id: str
   }
   const sports = await Sports.of(call);
   const one = id ? all.find((w) => w.id === id) : all.length === 1 ? all[0] : undefined;
-  if (one) return lines(told(one, sports, today), sports.note, oddLine(odd));
+  if (one) return lines(told(one, sports, today), without, sports.note, oddLine(odd));
   return lines(id ? `There's no workout with this id on ${longDay(day, today)}. That day has:` : `${longDay(day, today)} has ${count(all.length, "workout")}. Ask again with the id of one:`, ...all.map((w) => listed(w, sports, today)), sports.note, oddLine(odd));
 }

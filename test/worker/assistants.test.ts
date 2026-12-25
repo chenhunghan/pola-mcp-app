@@ -1,11 +1,13 @@
 /** What assistants meet: OAuth, the tools, and the same answers as from a person's own computer. */
-import { describe, expect, test } from "vitest";
-import { MOST_BYTES } from "../../src/polar/send.js";
+import { describe, expect, test, vi } from "vitest";
+import { LARGE_BYTES, MOST_BYTES } from "../../src/polar/send.js";
 import { passOn } from "../../src/worker/pass-on.js";
 import { dataOf, PROFILES } from "../emulator/person.js";
-import { computer } from "../support/computer.js";
+import { computer, WITH_WAITING } from "../support/computer.js";
 import { field, heading, PIN, server } from "../support/server.js";
 import { call, onDisk } from "../support/setup.js";
+
+vi.setConfig({ testTimeout: WITH_WAITING });
 
 const mcp = (origin: string, headers: Record<string, string> = {}) =>
   fetch(`${origin}/mcp`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }) });
@@ -93,6 +95,13 @@ const QUESTIONS: [name: string, args?: Record<string, unknown>][] = [
   ["watch_tests"],
   ["watch_temperature"],
   ["watch_plan"],
+  ["watch_plan", { saved: true }],
+  ["watch_diary"],
+  ["watch_heartbeats"],
+  ["watch_worn", { from: "", to: null }],
+  ["watch_profile"],
+  ["watch_profile", { sport: "run" }],
+  ["watch_sync"],
 ];
 
 describe("the same as on a person's own computer", () => {
@@ -116,13 +125,30 @@ describe("the same as on a person's own computer", () => {
     expect((await connection(theirs)).join("\n").replace("on this server", "on this computer")).toBe((await connection(mine)).join("\n"));
   });
 
+  test("a day of beats may have 20 MB, and everything else 10", async () => {
+    const [here, there] = [await computer(), await server()];
+    await there.connectPolar();
+    const days = JSON.stringify({ dailyPpiSamples: [{ date: "2026-12-24", ppiSamplesPerDevice: [] }] });
+    for (const at of [{ client: await here.assistant(), fake: here.fake }, { client: await there.assistant(), fake: there.fake }]) {
+      const beats = async (bytes: number) => {
+        at.fake.instead = (h) => (h.path.endsWith("/ppi-samples") ? { body: days.padEnd(bytes) } : undefined);
+        return call(at.client, "watch_heartbeats", { day: "2026-12-24" });
+      };
+      expect(await beats(MOST_BYTES + 1000)).toContain("Polar has no beat-to-beat intervals for 24 December");
+      expect(await beats(LARGE_BYTES)).toContain("Polar has no beat-to-beat intervals for 24 December");
+      expect(await beats(LARGE_BYTES + 1)).toContain("an answer over 20 MB");
+      at.fake.instead = (h) => (h.path.endsWith("/nightly-recharge-results") ? { body: "{}".padEnd(MOST_BYTES + 1) } : undefined);
+      expect(await call(at.client, "watch_recharge")).toContain("an answer over 10 MB");
+    }
+  });
+
   test("an assistant that speaks the newest protocol gets it", async () => {
     const at = await server();
     await at.connectPolar();
     // Without this the client asks for the old one, and with it goes back to that when the server refuses the new one
     const client = await at.assistant(undefined, { versionNegotiation: { mode: "auto" } });
     expect(client.getNegotiatedProtocolVersion()).toBe("2026-07-28");
-    expect((await client.listTools()).tools).toHaveLength(11);
+    expect((await client.listTools()).tools).toHaveLength(16);
     expect(await call(client, "watch_sleep")).toContain("asleep");
   });
 

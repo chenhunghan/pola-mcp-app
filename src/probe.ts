@@ -1,20 +1,21 @@
 /**
  * Finds out what Polar's documentation leaves open (docs/STATUS.md has the list),
- * with the person's own account: one request at a time, at most 60. It prints no
+ * with the person's own account: one request at a time, at most 90. It prints no
  * value (shape.ts) and saves nothing but the renewed sign-in.
  */
 import { addDays, daysOf } from "./days.js";
 import { NoTokens } from "./polar/auth.js";
 import type { Polar } from "./polar/client.js";
 import { DATA, SCOPES, USER_AGENT } from "./polar/names.js";
-import { type Found, isObject, type Json, readActiveDays, readActivity, readBeats, readDetailed, readPlans, readRecharges, readSleepDays, readTests, readWarmth, readWorkouts } from "./polar/read.js";
-import { DATA_MS, NoAnswer } from "./polar/send.js";
+import { type Found, isObject, type Json, one, readActiveDays, readActivity, readBeats, readDetailed, readPlans, readRecharges, readSleepDays, readTests, readWarmth, readSaved, readWorkouts } from "./polar/read.js";
+import { DIARY, goodBeats, paged, readCatalog, readContacts, readDiary, readEvents, readFaults, readProfiles, readPulseDays, readPulses, readRoute, readSubscriptions, readSyncs, readWakes } from "./polar/read-more.js";
+import { DATA_MS, LARGE_BYTES, NoAnswer } from "./polar/send.js";
 import { LEVELS } from "./reports/recharge.js";
 import { midnight } from "./reports/workouts.js";
 import { about, shapeOf } from "./shape.js";
-import { Tell } from "./tell.js";
+import { Tell, Unexpected } from "./tell.js";
 
-const MOST_REQUESTS = 60;
+const MOST_REQUESTS = 90;
 /** The rest isn't asked: Polar wants to be left alone, or nothing gets through */
 class Stop extends Error {}
 
@@ -41,7 +42,19 @@ const PATHS: Path[] = [
   { name: "tests", path: "/tests/list", most: 90, days: daysIn(readTests) },
   { name: "temperature", path: "/temperature-measurements", most: 28, days: daysIn(readWarmth) },
   { name: "plans", path: "/training-target/calendar-targets", most: 31, days: daysIn(readPlans) },
+  { name: "the diary", path: "/calendar/list", most: 90, timed: true, features: Object.values(DIARY), days: daysIn(readDiary) },
+  { name: "single beats", path: "/ppi-samples", most: 90, days: (body) => readPulseDays(body).items },
+  { name: "wearing", path: "/skin-contacts", most: 90, days: (body) => readContacts(body).items.map((c) => c.start.day) },
+  { name: "asleep or awake", path: "/sleep-wake-vectors", most: 7, days: daysIn(readWakes) },
 ];
+
+/** For each watch: how many beats Polar gave, and the times of the good ones */
+const goodTimes = (body: unknown): { all: number; at: number[] }[] =>
+  readPulses(body).items.flatMap((i) => i.devices).map(({ beats }) => {
+    const at: number[] = [];
+    goodBeats(beats, (ms) => void at.push(ms));
+    return { all: beats.length, at };
+  });
 
 /** True when nothing went wrong. */
 export async function probe(polar: Polar, print: (line: string) => void): Promise<boolean> {
@@ -59,7 +72,7 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
     const access = await polar.access(signIn.n, count);
     count();
     try {
-      const { status, wait, body } = await polar.place.send({ method: "GET", url, headers: { Authorization: `Bearer ${access}`, Accept: "application/json", "User-Agent": USER_AGENT }, ms: DATA_MS });
+      const { status, wait, body } = await polar.place.send({ method: "GET", url, headers: { Authorization: `Bearer ${access}`, Accept: "application/json", "User-Agent": USER_AGENT }, ms: DATA_MS, most: LARGE_BYTES });
       silent = 0;
       print(`[${what}] status ${status}`);
       if (status === 429) {
@@ -73,7 +86,8 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
       else if (err instanceof NoAnswer) {
         print(`[${what}] no answer`);
         if (++silent >= 3) throw new Stop("Polar doesn't answer");
-      } else throw err;
+      } else if (err instanceof Unexpected) print(`[${what}] ${err.got}`);
+      else throw err;
       fine = false;
       return undefined;
     }
@@ -91,9 +105,9 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
   const range = (p: Path, from: string, to: string): string[][] => [["from", p.timed ? midnight(from) : from], ["to", p.timed ? midnight(to) : to], ...(p.features ?? []).map((f) => ["features", f])];
   const today = polar.today;
 
-  print("This asks Polar at most 60 things, one at a time, and changes nothing there.");
+  print(`This asks Polar at most ${MOST_REQUESTS} things, one at a time, and changes nothing there.`);
   print("It prints how the answers are built: names of fields, kinds of values, yes or no.");
-  print("None of your values, dates, names or ids.\n");
+  print("None of your values, dates, names or ids. Of who you are, not even which fields there are.\n");
   try {
     // 1. One renewal
     const before = store.get("signIn");
@@ -113,6 +127,7 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
     await ask("workouts, plain days", "/training-sessions/list", [["from", week], ["to", tomorrow]]);
     await ask("workouts, date and time", "/training-sessions/list", [["from", midnight(week)], ["to", midnight(tomorrow)]]);
     await ask("sleep, the same day twice", "/sleeps", [["from", today], ["to", today]]);
+    await ask("the diary, plain days", "/calendar/list", [["from", week], ["to", tomorrow], ["features", "weight"]]);
 
     // 6. The newest records, and whether the end day is included
     const newest = new Map<string, string>();
@@ -176,6 +191,17 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
       look("the day's steps are known", () => share(readActivity(body).items.map((a) => a.devices.every((d) => d.steps !== undefined))));
     }
 
+    // 17. Beats
+    const beating = newest.get("single beats");
+    if (beating) {
+      const body = await ask("a day's single beats", "/ppi-samples", [["from", beating], ["to", addDays(beating, 1)], ["features", "samples"]]);
+      if (body !== undefined) {
+        for (const line of shapeOf(body)) print(line);
+        look("most beats are good enough to compute from", () => share(goodTimes(body).map((d) => d.at.length * 2 > d.all)));
+        look("the times of beats go up", () => share(goodTimes(body).map((d) => d.at.every((at, i) => i === 0 || at > d.at[i - 1]!))));
+      }
+    }
+
     // 8. How far back
     print("\nHow far back");
     for (const p of PATHS.filter((p) => ["workouts", "sleep", "activity"].includes(p.name)))
@@ -191,6 +217,31 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
       const body = await ask(name, path);
       if (body !== undefined) for (const line of shapeOf(body)) print(line);
     }
+    /** `read`: says how many there are, when it's understood */
+    const single = async (name: string, path: string, read: (body: unknown) => string, only: (body: unknown) => unknown = (body) => body) => {
+      const body = await ask(name, path);
+      if (body === undefined) return undefined;
+      look("", () => {
+        const shown = only(body);
+        for (const line of shapeOf(shown)) print(line);
+        return undefined;
+      });
+      look("records", () => read(body));
+      return body;
+    };
+    const many = (read: (body: unknown) => Found<unknown>) => (body: unknown) => about(read(paged(body).page).items.length);
+    const saved = await single("saved workouts", "/training-target/favorites", many(readSaved));
+    let route: string | undefined;
+    look("a route among them", () => ((route = saved === undefined ? undefined : readSaved(saved).items.flatMap((g) => g.routes)[0]), yes(route !== undefined)));
+    if (route) await single("a route", `/routes/${route}`, (body) => `with heights: ${yes(readRoute(body)?.climb !== undefined)}`);
+    // Who the person is isn't looked at, not even which of it is there
+    await single("the profile", "/user/account-data", () => "not counted", bodyAndSettings);
+    await single("sport profiles", "/sports/profiles", many(readProfiles));
+    await single("the list of sport profiles", "/sports/profile-list-catalog", (body) => about(readCatalog(body)?.length ?? 0));
+    await single("subscriptions", "/subscriptions", many(readSubscriptions));
+    await single("faults", "/error-logs", many(readFaults));
+    await single("notes of the watch", "/telemetry-logs", many(readEvents));
+    await single("syncs", "/mobile-telemetry-entries", many(readSyncs));
   } catch (err) {
     fine = false;
     // An error's own words only when they're this program's
@@ -198,6 +249,17 @@ export async function probe(polar: Polar, print: (line: string) => void): Promis
   }
   print(`\n${fine ? "All of it was understood." : "Not all of it worked."} Requests: ${requests}. You can show the text above to someone who helps.`);
   return fine;
+}
+
+/** Of the account's details only the two parts that the program reads */
+function bodyAndSettings(body: unknown): unknown {
+  const account = one(body, ["physicalInformation", "localizationSettings", "basicInfo"], "account data") ?? {};
+  return Object.fromEntries(
+    ["physicalInformation", "localizationSettings"].flatMap((name) => {
+      const part = account[name];
+      return isObject(part) ? [[name, Object.fromEntries(Object.entries(part).filter(([field]) => !/sex|birth/i.test(field)))]] : [];
+    }),
+  );
 }
 
 /** For each list of classes, whether its times go up */

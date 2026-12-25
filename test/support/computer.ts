@@ -1,10 +1,11 @@
 /** A person's computer: the built command, with a home folder of its own, an imitated Polar, and a browser that only writes down what it's told to open. */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { openStore, thisComputer } from "../../src/files.js";
+import { openStore, thisComputer, tryLock } from "../../src/files.js";
 import { Polar } from "../../src/polar/client.js";
 import { Setup } from "../../src/setup.js";
 import type { Profile } from "../emulator/person.js";
@@ -14,8 +15,16 @@ import { later, temporaryFolder, until } from "./setup.js";
 
 export const COMMAND = resolve("dist/index.js");
 
+/** The program's pages have one address, which Polar knows, so only one test on this computer may start it at a time: of this copy or another */
+const PAGES = join(tmpdir(), "pola-test-pages.lock");
+/** For the files that use `computer()`: with the time spent waiting for another copy of the tests */
+export const WITH_WAITING = 600_000;
+
 /** With `ready`, the person has connected Polar before. */
 export async function computer({ ready = true, profile = "full" as Profile, command = COMMAND } = {}) {
+  const lock = await until("another test to let go of the pages' address", () => tryLock(PAGES), WITH_WAITING);
+  // After all that begins later has ended
+  later(() => lock.release());
   const fake = await new FakePolar(profile).start();
   later(() => fake.stop());
   const home = temporaryFolder();

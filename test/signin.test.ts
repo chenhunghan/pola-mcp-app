@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { BASIC, scopesOf } from "../src/polar/names.js";
 import { BACK, connect, FRIDAY, here, memory } from "./support/here.js";
 
 const paramsOf = (address: string) => new URL(address).searchParams;
@@ -124,6 +125,56 @@ test("what the person left out is told, and not called a lack of data", async ()
   expect(overview).toContain("Not allowed at Polar: Sleep.");
   expect(overview).toContain("Nightly Recharge: ");
   expect(await h.ask("watch_connection")).toContain("Not allowed: sleep.");
+});
+
+describe("the kinds that came later", () => {
+  /** As a release before them left it */
+  async function old(scopes: string[] | undefined) {
+    const h = await here({ connected: false });
+    await connect(h.setup, h.fake, undefined, {}, true);
+    const { asked: _, scopes: __, ...before } = h.store.get("signIn")!;
+    h.store["put"]("signIn", { ...before, ...(scopes && { scopes }) });
+    h.fake.heard = [];
+    return h;
+  }
+  test.each([scopesOf(BASIC), undefined])("a sign-in from before them goes on, and says that connecting again adds them (%#)", async (scopes) => {
+    const h = await old(scopes);
+    expect(await h.ask("watch_overview")).toContain("Sleep: asleep");
+    const asked = h.fake.asked;
+    await expect(h.polar.begin().get("diary", "/calendar/list")).rejects.toThrow(/made without the diary.*Everything else goes on working.*connects again/);
+    expect(h.fake.asked).toBe(asked);
+    const said = await h.ask("watch_connection");
+    expect(said).toMatch(/Not in this connection yet: the diary, beat-to-beat intervals, .*connect again to add them/);
+    expect(said).not.toContain("Not allowed");
+    // A renewal keeps that
+    h.clock.now += 12 * 3_600_000;
+    expect(await h.ask("watch_sleep")).toContain("asleep");
+    expect(await h.ask("watch_connection")).toContain("Not in this connection yet");
+  });
+  test("a key that doesn't allow them: the sign-in there is stays, and the basics can be connected", async () => {
+    const h = await old(undefined);
+    const before = h.store.get("signIn")!;
+    h.fake.apps.get(before.client.id)!.scopes = scopesOf(BASIC);
+    const shown = await h.setup.finish(paramsOf(h.fake.allowAt(h.setup.start(BACK, "UTC")!)));
+    expect([h.setup.result(shown!), h.setup.couldAskLess]).toEqual(["scope", true]);
+    expect(h.store.get("signIn")).toEqual(before);
+    const again = await h.setup.finish(paramsOf(h.fake.allowAt(h.setup.start(BACK, "UTC", true)!)));
+    expect([h.setup.result(again!), h.setup.couldAskLess]).toEqual(["done", false]);
+    expect(await h.ask("watch_connection")).toContain("Not in this connection yet: the diary");
+  });
+  test("Polar gives fewer without an error: said as not allowed, or found out when it's asked", async () => {
+    for (const tells of [true, false]) {
+      const h = await here({ connected: false });
+      const { id, secret } = h.fake.register(BACK);
+      h.fake.apps.get(id)!.scopes = scopesOf(BASIC);
+      Object.assign(h.fake, { beyond: "fewer", tellsScope: tells });
+      h.setup.saveKeys(id, secret);
+      expect(h.setup.result((await h.setup.finish(paramsOf(h.fake.allowAt(h.setup.start(BACK, "UTC")!))))!)).toBe("done");
+      expect(await h.ask("watch_overview")).toContain("Sleep: asleep");
+      await expect(h.polar.begin().get("diary", "/calendar/list")).rejects.toThrow(tells ? /hasn't allowed the diary/ : /refused to give the diary\. Perhaps the person or their key doesn't allow it.*connect again/);
+      expect(await h.ask("watch_connection")).toMatch(tells ? /Not allowed: the diary/ : /didn't say what the person allowed/);
+    }
+  });
 });
 
 test("another key over the same storage asks to connect again", async () => {

@@ -74,10 +74,10 @@ export async function here({ profile = "full" as Profile, now = FRIDAY, zone = "
 }
 
 /** Saves a key, signs in and comes back. Says how it ended. */
-export async function connect(setup: Setup, fake: FakePolar, zone = "Europe/Helsinki", at: { without?: string[]; no?: boolean } = {}): Promise<string | undefined> {
+export async function connect(setup: Setup, fake: FakePolar, zone = "Europe/Helsinki", at: { without?: string[]; no?: boolean } = {}, basic = false): Promise<string | undefined> {
   const { id, secret } = fake.register(BACK);
   setup.saveKeys(id, secret);
-  const back = fake.allowAt(setup.start(BACK, zone)!, at);
+  const back = fake.allowAt(setup.start(BACK, zone, basic)!, at);
   const shown = await setup.finish(new URL(back).searchParams);
   return shown && setup.result(shown);
 }

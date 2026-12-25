@@ -1,6 +1,6 @@
 /** Signing in at Polar: OAuth with the person's own client. Polar's documentation has no PKCE, so none is sent. */
 import type { Client } from "../store.js";
-import { AUTHORIZE, SCOPES, TOKEN, USER_AGENT } from "./names.js";
+import { AUTHORIZE, TOKEN, USER_AGENT } from "./names.js";
 import { NoAnswer, type Send, TOKEN_MS } from "./send.js";
 
 export interface Tokens {
@@ -11,7 +11,7 @@ export interface Tokens {
   /** From then on it's renewed before it's used: an hour before the end, or a quarter of its life if that's less */
   early: number;
   renewedAt: number;
-  /** What the person allowed. Missing when Polar didn't say */
+  /** What Polar gave. Missing when it didn't say */
   scopes?: string[];
 }
 
@@ -25,8 +25,8 @@ export class NoTokens extends Error {
   }
 }
 
-export const pageOf = (client: Client, back: string, state: string): string =>
-  `${AUTHORIZE}?${new URLSearchParams({ response_type: "code", client_id: client.id, redirect_uri: back, scope: Object.values(SCOPES).join(" "), state })}`;
+export const pageOf = (client: Client, back: string, state: string, scopes: string[]): string =>
+  `${AUTHORIZE}?${new URLSearchParams({ response_type: "code", client_id: client.id, redirect_uri: back, scope: scopes.join(" "), state })}`;
 
 /** Never sent again: a code works once, and using it twice may end what it gave. */
 export const exchange = (send: Send, client: Client, code: string, back: string, now: () => number): Promise<Tokens> => ask(send, client, { grant_type: "authorization_code", code, redirect_uri: back }, now);

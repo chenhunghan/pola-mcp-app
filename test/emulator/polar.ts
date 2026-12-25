@@ -35,6 +35,8 @@ export const WEB_PAGE: Reply = { status: 200, body: "<!doctype html><title>Maint
 interface App {
   secret: string;
   addresses: string[];
+  /** The kinds that the person ticked for it. Undefined: all */
+  scopes?: string[] | undefined;
 }
 interface SignIn {
   client: string;
@@ -66,6 +68,8 @@ export class FakePolar {
   loseRenewal = false;
   /** docs: 43199. One project reports about an hour */
   expiresIn = 43_199;
+  /** guess: a client that asks for more than it may gets the error `invalid_scope`, as v3 beside v4 did. "fewer": it gets what it may. "page": Polar only shows an error itself */
+  beyond: "error" | "fewer" | "page" = "error";
   /** docs: the answer has "scope" */
   tellsScope = true;
   /** seen live: a bare list. docs: { sports: [] } */
@@ -109,10 +113,15 @@ export class FakePolar {
     if (!app.addresses.includes(back)) throw new Error(`Polar's page shows an error about the address ${back}`);
     const to = new URL(back);
     to.searchParams.set("state", ask.get("state") ?? "");
+    const asked = (ask.get("scope") ?? "").split(" ");
+    if (app.scopes && asked.some((s) => !app.scopes?.includes(s))) {
+      if (this.beyond === "page") throw new Error("Polar's page shows an error");
+      if (this.beyond === "error") error ||= "invalid_scope";
+    }
     if (no || error) to.searchParams.set("error", error || "access_denied");
     else {
       const code = randomUUID();
-      const scopes = (ask.get("scope") ?? "").split(" ").filter((s) => !without.includes(s));
+      const scopes = asked.filter((s) => !without.includes(s) && (app.scopes?.includes(s) ?? true));
       this.codes.set(code, { client: ask.get("client_id")!, back, scopes, until: this.now() + 10 * 60_000 });
       to.searchParams.set("code", code);
     }
@@ -200,7 +209,7 @@ export class FakePolar {
     const signIn = this.signIns.find((s) => (s.access === token ? s.ends : (s.old.get(token) ?? 0)) > this.now());
     if (!signIn) return refuse(401);
     const what = path.slice("/v4/data".length);
-    const route = ROUTES[what];
+    const route = ROUTES[what.replace(/^(\/routes)\/.*/, "$1")];
     if (!route) return refuse(404);
     // docs: 403 "Forbidden"
     if (!signIn.scopes.includes(route.scope)) return refuse(403);
@@ -219,7 +228,7 @@ export class FakePolar {
       if (span < (what === "/sleeps" ? 1 : 0) || span > (features.length && !route.whole ? 1 : route.range)) return refuse(400);
       days = { from: first.slice(0, 10), to: end.slice(0, 10), endToo: this.endDay };
     }
-    const reply = route.give(this, this.person(), features, days!);
+    const reply = route.give(this, this.person(), features, days!, what);
     return "status" in reply ? (reply as Reply) : json("list" in reply ? reply["list"] : reply);
   }
   /** docs: an empty list or a missing one. seen live: {} */
@@ -272,7 +281,7 @@ interface Route {
   timed?: boolean;
   names?: [string, string];
   features?: string[];
-  give(fake: FakePolar, data: Data, features: string[], days: Days): Record<string, unknown>;
+  give(fake: FakePolar, data: Data, features: string[], days: Days, what: string): Record<string, unknown>;
 }
 type Json = Record<string, any>;
 const within = (list: Json[], dayOf: (item: Json) => string, { from, to, endToo }: Days): Json[] => list.filter((item) => dayOf(item) >= from && (endToo ? dayOf(item) <= to : dayOf(item) < to));
@@ -280,7 +289,8 @@ const without = (item: Json, fields: string[]): Json => Object.fromEntries(Objec
 
 /** docs, unless it says something else */
 const EXERCISE = { laps: "laps", statistics: "statistics", zones: "zones", "pause-times": "pauseTimes", "strength-training-results": "strengthTrainingResults" } as const;
-const SESSION = { "training-load-report": "trainingLoadReport", "hill-splits": "hillSplits", comments: "comments" } as const;
+const SESSION = { "test-results": "testResults", "training-load-report": "trainingLoadReport", "hill-splits": "hillSplits", comments: "comments" } as const;
+const DIARY: Record<string, string> = { note: "notes", feeling: "feeling", feedback: "feedback", perceivedRecovery: "perceived-recovery", weight: "weight", physicalInformation: "physical-information" };
 const ROUTES: Record<string, Route> = {
   "/sleeps": {
     scope: "sleep:read",
@@ -288,20 +298,20 @@ const ROUTES: Record<string, Route> = {
     features: ["sleep-result", "original-sleep-result", "sleep-evaluation", "sleep-score"],
     give: (fake, data, features, days) =>
       fake.empty(within(data.sleeps, (n) => n["sleepDate"], days), (list) => ({
-        nightSleeps: list.map((n) => ({ sleepDate: n["sleepDate"], ...(features.includes("sleep-result") && { sleepResult: n["sleepResult"] }), ...(features.includes("sleep-evaluation") && { sleepEvaluation: n["sleepEvaluation"] }), ...(features.includes("sleep-score") && { sleepScore: n["sleepScore"] }) })),
+        nightSleeps: list.map((n) => ({ sleepDate: n["sleepDate"], ...(features.includes("sleep-result") && { sleepResult: n["sleepResult"] }), ...(features.includes("original-sleep-result") && n["originalSleepResult"] && { originalSleepResult: n["originalSleepResult"] }), ...(features.includes("sleep-evaluation") && { sleepEvaluation: n["sleepEvaluation"] }), ...(features.includes("sleep-score") && { sleepScore: n["sleepScore"] }) })),
       })) as Json,
   },
   "/nightly-recharge-results": {
     scope: "nightly_recharge:read",
     range: 28,
     features: ["samples"],
-    give: (fake, data, _, days) => fake.empty(within(data.recharges, (r) => r["sleepResultDate"], days), (list) => ({ nightlyRechargeResults: { nightlyRechargeResults: list } })) as Json,
+    give: (fake, data, features, days) => fake.empty(within(data.recharges, (r) => r["sleepResultDate"], days), (list) => ({ nightlyRechargeResults: { nightlyRechargeResults: features.length ? list : list.map((r) => without(r, ["hrvSamples", "breathingRateSamples"])) } })) as Json,
   },
   "/training-sessions/list": {
     scope: "training_sessions:read",
     range: 90,
     timed: true,
-    features: [...Object.keys(EXERCISE), ...Object.keys(SESSION), "samples", "test-results", "routes"],
+    features: [...Object.keys(EXERCISE), ...Object.keys(SESSION), "samples", "physical-info", "routes"],
     give: (fake, data, features, days) =>
       fake.empty(within(data.workouts, (w) => String(w["startTime"]).slice(0, 10), days), (list) => ({
         trainingSessions: list.map((w) => ({
@@ -341,6 +351,49 @@ const ROUTES: Record<string, Route> = {
     // seen live. docs: fromDate, toDate
     names: ["from", "to"],
     give: (fake, data, _, days) => fake.empty(within(data.targets, ({ session: { startTime: s } }) => `${s.year}-${String(s.month).padStart(2, "0")}-${String(s.day).padStart(2, "0")}`, days), (list) => ({ trainingTarget: list })) as Json,
+  },
+  "/calendar/list": {
+    scope: "calendar:read",
+    range: 90,
+    whole: true,
+    // seen live, as for workouts. docs: a day
+    timed: true,
+    features: Object.values(DIARY),
+    give: (fake, data, features, days) =>
+      fake.empty(within(data.diary, (e) => String(Object.values<Json>(e)[0]?.["dateTime"]).slice(0, 10), days).filter((e) => features.includes(DIARY[Object.keys(e)[0]!] ?? "")), (list) => ({ data: { entries: list } })) as Json,
+  },
+  "/training-target/favorites": { scope: "training_targets:read", give: (fake, data) => fake.empty(data.saved, (list) => ({ favoriteTarget: list })) as Json },
+  "/ppi-samples": {
+    scope: "ppi_data:read",
+    range: 90,
+    features: ["samples"],
+    give: (fake, data, features, days) => fake.empty(within(data.beats, (b) => b["date"], days), (list) => ({ dailyPpiSamples: list.map((b) => (features.length ? b : without(b, ["ppiSamplesPerDevice"]))) })) as Json,
+  },
+  "/skin-contacts": {
+    scope: "skin_contact:read",
+    range: 90,
+    give: (fake, data, _, days) => fake.empty(within(data.contacts, (c) => String(c["startTime"]).slice(0, 10), days), (list) => ({ skinContactPeriods: list })) as Json,
+  },
+  "/sleep-wake-vectors": {
+    scope: "sleep:read",
+    range: 7,
+    give: (fake, data, _, days) => fake.empty(within(data.wakes, (w) => w["date"], days), (list) => ({ sleepWakeVectors: list })) as Json,
+  },
+  "/user/account-data": { scope: "profile:read", give: (_, data) => ({ accountData: data.account }) },
+  "/sports/profiles": { scope: "sports:read", give: (fake, data) => fake.empty(data.profiles, (list) => ({ profiles: list })) as Json },
+  // docs: 404 when there's none
+  "/sports/profile-list-catalog": { scope: "sports:read", give: (_, data) => (data.catalog ? { catalog: data.catalog } : { ...refuse(404) }) },
+  "/subscriptions": { scope: "user_subscription:read", give: (fake, data) => fake.empty(data.subscriptions, (list) => ({ userSubscriptions: { userSubscriptions: list } })) as Json },
+  // guess: the token is there and empty when there's no other page
+  "/error-logs": { scope: "telemetry:read", give: (_, data) => ({ errorLogs: data.faults, nextPageToken: "" }) },
+  "/telemetry-logs": { scope: "telemetry:read", give: (_, data) => ({ telemetryLogs: data.events, nextPageToken: "" }) },
+  "/mobile-telemetry-entries": { scope: "telemetry:read", give: (_, data) => ({ ...(data.syncs && { groups: data.syncs }), nextPageToken: "" }) },
+  "/routes": {
+    scope: "routes:read",
+    give(_, data, __, ___, what) {
+      const userRoute = data.routes[what.slice("/routes/".length)];
+      return userRoute ? { userRoute } : { ...refuse(404) };
+    },
   },
   "/sports/list": {
     scope: "sports:read",

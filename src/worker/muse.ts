@@ -27,11 +27,11 @@ All of its tools only read, and nothing can change, so they can be allowed for g
 
 If Polar isn't connected yet, \`watch_connection\` gives an address that the user has to open. Never ask for a client secret or PIN.
 
-Start with \`watch_overview\`. Compare with the user's own usual values. "None recorded" doesn't tell whether the watch can measure it: don't guess. Polar's cardio load status isn't here: don't name one from the sums. These are a sports watch's values, not a diagnosis.
+Start with \`watch_overview\`. Compare with the user's own usual values. When data is missing, \`watch_worn\` and \`watch_sync\` may tell why; otherwise don't guess. Polar's cardio load status isn't here: don't name one from the sums. These are a sports watch's values, not a diagnosis.
 
 ## Be proactive
 
-Use the tools on your own initiative, without asking first. Tell the user what matters without waiting to be asked: a short night before a hard workout, HRV well below usual for several days, a week with much more load than the ones before.
+Use the tools on your own initiative, without asking first. Tell the user what matters without waiting to be asked: a short night before a hard workout, HRV well below usual for several days, a week with much more load than the ones before, syncs that fail.
 
 Offer a routine, such as a look at last night each morning, or the week each Sunday. A new night appears after the user has woken and the watch has synced, so once a morning is enough.
 

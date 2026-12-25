@@ -14,6 +14,8 @@ export interface SignIn extends Tokens {
   /** The client that it was made with: newer keys can be saved before a new sign-in is complete */
   client: Client;
   since: number;
+  /** What Polar was asked for. Missing before 0.2 */
+  asked?: string[];
   /** When a renewal was sent whose outcome isn't known */
   tried?: number | undefined;
   /** Polar doesn't take the client's secret any more */
@@ -27,6 +29,7 @@ export interface Attempt {
   back: string;
   client: Client;
   zone: string;
+  asked: string[];
   /** Under which the browser is shown how it ended */
   shown: string;
   used?: true;
@@ -78,11 +81,11 @@ export class Store {
 
   // Connecting
 
-  begin(back: string, zone: string): Attempt | undefined {
+  begin(back: string, zone: string, asked: string[]): Attempt | undefined {
     return this.kept.whole(() => {
       const keys = this.get("keys");
       if (!keys) return undefined;
-      const attempt: Attempt = { state: randomId(32), until: this.now() + ATTEMPT_MS, back, client: { id: keys.id, secret: keys.secret }, zone, shown: randomId() };
+      const attempt: Attempt = { state: randomId(32), until: this.now() + ATTEMPT_MS, back, client: { id: keys.id, secret: keys.secret }, zone, asked, shown: randomId() };
       this.put("attempt", attempt, SHOWN_MS);
       return attempt;
     });
@@ -104,7 +107,7 @@ export class Store {
       if (this.get("attempt")?.state !== attempt.state) return;
       this.put("attempt", { ...attempt, used: true, outcome }, SHOWN_MS);
       if (!tokens) return;
-      this.put("signIn", { ...tokens, n: randomId(), client: attempt.client, since: this.now() });
+      this.put("signIn", { ...tokens, n: randomId(), client: attempt.client, since: this.now(), asked: attempt.asked });
       this.put("zone", attempt.zone);
       this.remove("ended");
     });

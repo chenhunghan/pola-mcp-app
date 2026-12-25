@@ -13,6 +13,9 @@ const QUESTIONS: [string, Record<string, unknown>?][] = [
   ["watch_sleep", { from: "2026-11-28" }],
   ["watch_recharge"],
   ["watch_recharge", { from: "2026-09-27" }],
+  ["watch_sleep", { from: "2026-12-22", to: "2026-12-22" }],
+  ["watch_recharge", { from: "2026-12-24", to: "2026-12-24" }],
+  ["watch_workout", { day: "2026-12-16" }],
   ["watch_workouts"],
   ["watch_workouts", { from: "2025-12-25", limit: 50 }],
   ["watch_workouts", { sport: "run" }],
@@ -29,6 +32,16 @@ const QUESTIONS: [string, Record<string, unknown>?][] = [
   ["watch_temperature", { from: "2026-09-27" }],
   ["watch_plan"],
   ["watch_plan", { to: "2027-01-24" }],
+  ["watch_plan", { saved: true }],
+  ["watch_heartbeats"],
+  ["watch_heartbeats", { day: "2026-12-25", start: "23:00", end: "6:30" }],
+  ["watch_worn"],
+  ["watch_worn", { from: "2026-12-12" }],
+  ["watch_profile"],
+  ["watch_profile", { sport: "Cycl" }],
+  ["watch_sync"],
+  ["watch_diary"],
+  ["watch_diary", { from: "2025-12-25" }],
   ["watch_connection"],
 ];
 
@@ -128,7 +141,7 @@ describe("a part fails", () => {
   });
   test("records that can't be read aren't none", async () => {
     const h = await here();
-    h.fake.instead = (r) => (/sports|devices/.test(r.path) ? undefined : { status: 200, body: JSON.stringify({ nightSleeps: [{ a: 1 }], nightlyRechargeResults: { nightlyRechargeResults: [{ a: 1 }] }, trainingSessions: [{ a: 1 }], activities: { activityDays: [{ a: 1 }] }, continuousSamples: { heartRateSamplesPerDay: [{ a: 1 }] }, data: { tests: [{ a: 1 }] }, temperatureMeasurementPeriod: [{ a: 1 }], trainingTarget: [{ a: 1 }] }) });
+    h.fake.instead = (r) => (/sports\/list|devices/.test(r.path) ? undefined : { status: 200, body: JSON.stringify({ nightSleeps: [{ a: 1 }], nightlyRechargeResults: { nightlyRechargeResults: [{ a: 1 }] }, trainingSessions: [{ a: 1 }], activities: { activityDays: [{ a: 1 }] }, continuousSamples: { heartRateSamplesPerDay: [{ a: 1 }] }, data: { tests: [{ a: 1 }], entries: [{ a: 1 }] }, temperatureMeasurementPeriod: [{ a: 1 }], trainingTarget: [{ a: 1 }], favoriteTarget: [{ a: 1 }], dailyPpiSamples: [{ a: 1 }], skinContactPeriods: [{ a: 1 }], sleepWakeVectors: [{ a: 1 }], profiles: [{ a: 1 }], errorLogs: [{ a: 1 }], telemetryLogs: [{ a: 1 }], groups: [{ a: 1 }] }) });
     for (const [tool, args] of QUESTIONS.filter(([tool]) => tool !== "watch_connection")) {
       const { text } = await h.raw(tool, args);
       expect(text, tool).toContain("records without what they're for");
@@ -148,7 +161,7 @@ describe("a part fails", () => {
       const give = h.fake.answer.bind(h.fake);
       h.fake.answer = async (r) => {
         const reply = await give(r);
-        return typeof reply === "string" || (reply.status ?? 200) !== 200 || /devices|token/.test(r.path) ? reply : { ...reply, body: JSON.stringify(wrap(inner(JSON.parse(reply.body ?? "{}")))) };
+        return typeof reply === "string" || (reply.status ?? 200) !== 200 || /devices|token|routes|account|catalog|mobile/.test(r.path) ? reply : { ...reply, body: JSON.stringify(wrap(inner(JSON.parse(reply.body ?? "{}")))) };
       };
       for (const [tool, args] of QUESTIONS.filter(([tool]) => tool !== "watch_connection")) expect(await h.ask(tool, args), `${tool} ${JSON.stringify(wrap([]))}`).toBe(await usual.ask(tool, args));
     }
@@ -269,7 +282,7 @@ describe("one workout", () => {
   test("several sports: a part for each, with its own pace", async () => {
     const text = await (await here()).ask("watch_workout", { day: "2026-12-13", id: "9000003" });
     expect(text).toMatch(/“Race”: Triathlon/);
-    expect(text).toMatch(/Part 1: Swimming, 15 min, 750 m, 2:00 per 100 m\.\nPart 2: Cycling, 1 h, 27\.0 km, 27\.0 km\/h\.\nPart 3: Running, 25 min, 5\.0 km, 5:00 a km\./);
+    expect(text).toMatch(/Part 1: Swimming, 15 min, 750 m, 2:00 per 100 m\.\nSwimming: 30 pool lengths of 25 m, 612 strokes; freestyle 750 m, SWOLF 41\.\nPart 2: Cycling, 1 h, 27\.0 km, 27\.0 km\/h\.\nPart 3: Running, 25 min, 5\.0 km, 5:00 a km\./);
   });
   test("40 laps at most", async () => {
     const h = await having((d) => (d.workouts[0]!["exercises"][0].laps.laps = Array.from({ length: 60 }, () => ({ durationMillis: "359700", distanceMeters: 1000 }))));
@@ -354,7 +367,7 @@ test("missing, null and unknown fields, numbers as text: nothing breaks in any a
 describe("questions as assistants send them", () => {
   test("null and empty texts are the same as nothing", async () => {
     const h = await here();
-    for (const tool of ["watch_sleep", "watch_recharge", "watch_activity", "watch_heart_rate", "watch_tests", "watch_temperature", "watch_plan"]) {
+    for (const tool of ["watch_sleep", "watch_recharge", "watch_activity", "watch_heart_rate", "watch_tests", "watch_temperature", "watch_plan", "watch_worn", "watch_diary"]) {
       const plain = await h.ask(tool);
       expect(await h.ask(tool, { from: null, to: "" })).toBe(plain);
       expect(await h.ask(tool, { from: "", to: null })).toBe(plain);
@@ -366,7 +379,7 @@ describe("questions as assistants send them", () => {
   test("all tools only read, and the instructions are short", async () => {
     const h = await here();
     const { tools } = await h.client.listTools();
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(16);
     for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
     expect(INSTRUCTIONS.length).toBeLessThanOrEqual(1500);
     // At most one line of the smallest assistants' context

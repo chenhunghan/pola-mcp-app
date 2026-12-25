@@ -50,6 +50,8 @@ export function averageOf(values: (number | undefined)[]): { average: number | u
 /** The reason isn't known, and mustn't sound as if it were */
 const REASONS = {
   watch: "Either the watch wasn't worn or synced, or it doesn't measure this. Polar doesn't say which.",
+  syncs: "Polar's app on the phone doesn't tell this for every watch.",
+  diary: "Either nothing was written there, or it hasn't been synced. Polar doesn't say which.",
   workouts: "Either none was recorded or synced, or the watch doesn't record them. Polar doesn't say which.",
   tests: "Either none was done or synced, or the watch doesn't have them. Polar doesn't say which.",
   plan: "Either none is planned, or the plan isn't in Polar's calendar.",
@@ -69,7 +71,7 @@ export const oddLine = (n: number): string | undefined => (n ? `${count(n, "reco
  * Helps with the reason: one more request for the longest time that ends today.
  * `newest`: gives that time's days that have something.
  */
-export async function helpWithReason(o: { today: string; period: Period; longest: number; what: string; newest: (from: string, last: string) => Promise<Found<string>> }): Promise<string | undefined> {
+export async function helpWithReason(o: { today: string; period: Period; longest: number; what: string; seen?: string; newest: (from: string, last: string) => Promise<Found<string>> }): Promise<string | undefined> {
   const from = addDays(o.today, 1 - o.longest);
   const last = o.today;
   // It has just been looked at
@@ -78,7 +80,7 @@ export async function helpWithReason(o: { today: string; period: Period; longest
     const { items, odd } = await o.newest(from, last);
     const newest = items.toSorted().at(-1);
     if (!newest && odd) return "What Polar has at other times couldn't be read.";
-    return newest ? `The newest ${o.what} at Polar is ${longDay(newest, o.today)}, so the watch can do it.` : `There's none in the last ${o.longest} days either.`;
+    return newest ? `The newest ${o.what} at Polar is ${longDay(newest, o.today)}${o.seen ?? ", so the watch can do it"}.` : `There's none in the last ${o.longest} days either.`;
   } catch (err) {
     if (!(err instanceof Tell)) throw err;
     return "What Polar has at other times couldn't be looked up.";
@@ -91,6 +93,25 @@ export async function inPieces<T>(from: string, last: string, size: number, ask:
   return { items: pieces.flatMap(({ w, items }) => items.filter((item) => dayOf(item) >= w.from && dayOf(item) < w.to)), odd: pieces.reduce((sum, p) => sum + p.odd, 0) };
 }
 export const daysOnly = <T extends { day: string }>({ items, odd }: Found<T>): Found<string> => ({ items: items.map((i) => i.day), odd });
+
+/** Parts that don't need each other: what fails is told, unless all do. */
+export async function apart<T>(...all: (() => Promise<T>)[]): Promise<{ got: T[]; failed: string[] }> {
+  const failed: Tell[] = [];
+  const got = await Promise.all(
+    all.map(async (one) => {
+      try {
+        return [await one()];
+      } catch (err) {
+        if (!(err instanceof Tell)) throw err;
+        failed.push(err);
+        return [];
+      }
+    }),
+  );
+  const why = [...new Set(failed.map((err) => err.message))];
+  if (failed.length === all.length) throw why.length === 1 ? failed[0] : new Tell(why.join("\n"));
+  return { got: got.flat(1) as T[], failed: why };
+}
 
 /** One day's part of an answer about several, or why there's none */
 export type Tried<T> = { day: string; got: T } | { day: string; failed: Tell };

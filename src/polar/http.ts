@@ -4,9 +4,9 @@
  */
 import { request } from "node:https";
 import { Unexpected } from "../tell.js";
-import { MOST_BYTES, NoAnswer, type Send, TOO_LARGE, waitOf } from "./send.js";
+import { MOST_BYTES, NoAnswer, type Send, tooLarge, waitOf } from "./send.js";
 
-export const send: Send = ({ method, url, headers, body, ms }) =>
+export const send: Send = ({ method, url, headers, body, ms, most = MOST_BYTES }) =>
   new Promise((resolve, reject) => {
     const fail = () => reject(new NoAnswer());
     const req = request(url.href, {
@@ -21,9 +21,9 @@ export const send: Send = ({ method, url, headers, body, ms }) =>
       let size = 0;
       res.on("data", (chunk: Buffer) => {
         chunks.push(chunk);
-        if ((size += chunk.length) <= MOST_BYTES) return;
+        if ((size += chunk.length) <= most) return;
         // First, or what has come so far could still pass for the whole answer
-        reject(new Unexpected(TOO_LARGE));
+        reject(new Unexpected(tooLarge(most)));
         req.destroy();
       });
       const header = (name: string) => {

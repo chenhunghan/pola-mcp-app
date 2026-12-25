@@ -5,7 +5,7 @@
  */
 import { isZone, localOf } from "./days.js";
 import { copyRows, escapeHtml, goOut, goWithZone, keyFields, type Language, page, type PageOptions, pick, sayRows, TICK } from "./html.js";
-import { ADMIN, missingOf } from "./polar/names.js";
+import { ADMIN, type Allowed, type Kind, kindsThat } from "./polar/names.js";
 import type { Setup } from "./setup.js";
 import type { Outcome } from "./store.js";
 import { CLIENT, FIELDS, POLAR_WORDS } from "./words.js";
@@ -69,16 +69,21 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
     show({
       title: w.connectTitle,
       script: true,
-      body: `${store.get("ended") ? warn(w.endedBefore) : ""}<p>${w.connectWhat}</p><p>${w.connectKept}</p>${end(goWithZone(ask.to("go"), w.goOn), quiet(at("address"), w.addressError), quiet(at("paste"), w.newKey))}`,
+      body: `${store.get("ended") ? warn(w.endedBefore) : ""}<p>${w.connectWhat}</p><p>${w.connectKept}</p>${end(goWithZone(ask.to("go"), w.goOn), quiet(at("error"), w.polarError), quiet(at("paste"), w.newKey))}`,
     });
-  const addressHelp = () => show({ title: w.addressError, script: true, body: `<p>${w.addressErrorMore}</p>${address}${end(goOut(ADMIN, w.openPolar, at("connect")), quiet(at("connect"), w.back))}` });
+  const basics = () => ask.to("go", { basic: "1" });
+  const errorHelp = () => show({ title: w.polarError, script: true, body: `<p>${w.addressErrorMore}</p>${address}${end(goOut(ADMIN, w.openPolar, at("connect")), quiet(basics(), w.stillError), quiet(at("connect"), w.back))}` });
 
   const waiting = () => {
     const until = store.pausedUntil;
     return show({ title: w.busyTitle, status: 429, body: `<p>${until ? w.busyMore(localOf(until, zone()).clock) : w.trouble}</p>${end(go(at("connect"), w.tryAgain))}` });
   };
-  const missing = () => missingOf(store.get("signIn")?.scopes);
-  const left = () => (missing().length ? warn(w.notAllowed(missing().map((kind) => w.kinds[kind]).join(", "))) : "");
+  const named = (kinds: Kind[]) => `${kinds.slice(0, 3).map((kind) => w.kinds[kind]).join(", ")}${kinds.length > 3 ? w.andMore : ""}`;
+  const left = () => {
+    const signIn: Allowed = store.get("signIn") ?? {};
+    const [refused, unasked] = [kindsThat(signIn, "refused"), kindsThat(signIn, "not asked")];
+    return `${refused.length ? warn(w.notAllowed(named(refused))) : ""}${unasked.length ? `<p>${escapeHtml((signIn.asked ? w.notInKey : w.notYet)(named(unasked)))}</p>` : ""}`;
+  };
   const ended = (how: Outcome): Response => {
     const again = (title: string, more: string, status: number, href = at("connect"), label = w.tryAgain) => show({ title, status, body: `<p>${more}</p>${end(go(href, label))}` });
     switch (how) {
@@ -97,13 +102,14 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
       case "late":
         return again(w.lateTitle, w.lateMore, 409);
       case "scope":
-        return again(w.scopeTitle, w.scopeMore, 409);
+        if (!setup.couldAskLess) return again(w.scopeTitle, w.scopeMore, 409);
+        return show({ title: w.scopeTitle, status: 409, script: true, body: `<p>${w.scopeLess}</p>${end(goWithZone(basics(), w.goBasics), quiet(at("connect"), w.allowedAll))}` });
       case "silent":
         return again(w.silentTitle, w.silentMore, 502);
       case "busy":
         return waiting();
       case "failed":
-        return again(w.failedTitle, w.failedMore, 409);
+        return show({ title: w.failedTitle, status: 409, body: `<p>${w.failedMore}</p>${end(go(at("connect"), w.tryAgain), setup.couldAskLess ? quiet(basics(), w.goBasics) : "")}` });
     }
   };
   const nothing = () => show({ title: w.nothingTitle, status: 409, body: `<p>${w.nothingMore}${ask.inside ? "" : ` ${w.oldMore}`}</p>${ask.inside ? end(go(ask.to(""), w.next)) : ""}` });
@@ -138,7 +144,7 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
     if (!ask.inside) return nothing();
     if (ask.path === "go") {
       if (store.pausedUntil) return waiting();
-      const address = setup.start(ask.back, zone());
+      const address = setup.start(ask.back, zone(), ask.query.has("basic"));
       return address ? new Response(null, { status: 302, headers: { Location: address, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }) : to(at("key"));
     }
     if (ask.path !== "") return new Response("Not found", { status: 404 });
@@ -163,8 +169,8 @@ export async function polarPages(setup: Setup, ask: Ask): Promise<Response> {
     switch (wanted) {
       case "connect":
         return store.get("keys") ? connect() : key();
-      case "address":
-        return addressHelp();
+      case "error":
+        return errorHelp();
       case "disconnect":
         return sure(w.disconnectTitle, w.disconnectWhy, "disconnect", w.disconnect);
       case "delete":

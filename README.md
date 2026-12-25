@@ -9,9 +9,12 @@ Ask Claude, ChatGPT, Muse or another AI assistant about what your Polar watch ha
 - Do I sleep worse after evening workouts?
 - How many steps have I taken this week?
 - What's planned for the weekend, and does it fit how I've recovered?
+- How has my weight changed since the summer, and what did I write in the diary?
+- What was my HRV during yesterday's nap?
+- Why is last night missing?
 - Every morning at 8, tell me how I slept and what to do with the day.
 
-Suomeksi: kysy tekoälyavustajalta, mitä Polar-kellosi on mitannut: uni, Nightly Recharge, harjoitukset, kuormitus, askeleet, syke, testit ja suunnitellut harjoitukset. Voit kysyä suomeksi, ja sivut ovat myös suomeksi. Epävirallinen: Polar ei ole tehnyt tai hyväksynyt tätä.
+Suomeksi: kysy tekoälyavustajalta, mitä Polar-kellosi on mitannut: uni, Nightly Recharge, harjoitukset, kuormitus, askeleet, syke, testit, suunnitellut harjoitukset, päiväkirja ja kehon arvot. Voit kysyä suomeksi, ja sivut ovat myös suomeksi. Epävirallinen: Polar ei ole tehnyt tai hyväksynyt tätä.
 
 > **Unofficial.** Polar didn't make, check or approve it. It needs a Polar Flow account and a key of your own, which Polar gives for free.
 
@@ -25,7 +28,13 @@ Suomeksi: kysy tekoälyavustajalta, mitä Polar-kellosi on mitannut: uni, Nightl
 - **Activity:** steps, and time spent sitting, lightly active and more.
 - **Heart rate** by the hour.
 - **Tests:** fitness, orthostatic, jumps, blood oxygen and wrist ECG.
-- **Skin temperature** in the night, and **planned workouts.**
+- **Skin temperature** in the night.
+- **Planned and saved workouts,** and how long and hilly their routes are.
+- **The diary:** weight, how you felt and recovered, notes and feedback.
+- **HRV of any stretch of time,** such as a nap, computed from single heartbeats.
+- **When you wore the watch,** and when you were asleep or awake, naps too.
+- **Your settings:** height, weight, heart rate limits, sleep goal, zones for each sport, your Polar subscription.
+- **Syncs that failed and faults of the watch,** which can explain missing data.
 
 An answer looks like this (the numbers are invented):
 
@@ -36,13 +45,13 @@ An answer looks like this (the numbers are invented):
 > Steps: 3,204 so far today until 14:05, 9,870 yesterday.\
 > Source: Polar Flow.
 
-It only reads: it can't change anything in your Polar account.
+It only reads: it can't change anything in your Polar account. Polar also gives your name, email, phone, address, birthday, consents and clubs with the settings. **The program never passes those on.**
 
 ## What it can't
 
-- **What may not work yet.** It was built from Polar's public documents. One person has tried it, with a Polar Ignite 3: sleep and workouts work. **Nightly Recharge, steps, temperature and planned workouts haven't been seen working yet.** [What's still a guess](docs/STATUS.md)
+- **What may not work yet.** It was built from Polar's public documents. One person has tried it, with a Polar Ignite 3: sleep, Nightly Recharge, workouts, steps and skin temperature work. **Heart rate, tests and plans haven't been seen with data yet, and the diary and what comes after it in the list above haven't been tried with a real watch.** [What's still a guess](docs/STATUS.md)
 - **Only what your watch has sent to Polar Flow.** Today's data comes when the watch has synced. An answer says when something wasn't recorded, wasn't allowed, or couldn't be loaded.
-- **Not everything in the Flow app:** cardio load status, SleepWise and maps of your routes aren't there.
+- **Not everything in the Flow app:** cardio load status, SleepWise, maps of your routes and your profile picture aren't there.
 - **One Polar account** for each copy of this program.
 
 ## Two ways to run it
@@ -125,7 +134,7 @@ For another assistant, add a local (stdio) MCP server there, with the command `n
 ## Privacy
 
 - **It keeps no health data and no log.** Each answer is fetched from Polar when your assistant asks, passed on, and forgotten.
-- **It keeps** your key, the sign-in to Polar, which kinds of data you allowed, your time zone and the names of sports, encrypted, on your own server or computer.
+- **It keeps** your key, the sign-in to Polar, which kinds of data were asked for and allowed, your time zone and the names of sports, encrypted, on your own server or computer.
 - **Nobody else gets anything:** not us, and there's no telemetry.
 - **Your assistant's company sees** what you ask and every answer.
 
@@ -143,6 +152,7 @@ What your assistant has already read stays in its chat history.
 
 - **Polar shows an error about the address:** the address in your key at Polar must be exactly the one that the page shows. A key can have several.
 - **Something is missing that's in the Flow app:** has the watch synced? Ask your assistant whether Polar is connected: it says what you didn't allow. Connect again to allow it.
+- **You connected before version 0.2:** what you had goes on working. To add the diary and the other new kinds, connect again on the page. If Polar says no, your key doesn't allow them yet: allow all kinds of data for it at [admin.polaraccesslink.com](https://admin.polaraccesslink.com), or go on with the basics.
 - **"Polar asks to wait":** it was asked too often. It goes on by itself at the time that's said.
 - **"Polar has ended the sign-in":** connect again on the page. Your key is still there.
 - **The page can't open on your computer:** another assistant has it open already. Finish there, or close that assistant.
@@ -159,7 +169,7 @@ npm run dev                    # the Worker on this computer; put OWNER_PIN in .
 
 The tests never reach Polar: [test/emulator](test/emulator) imitates it, with an invented person. [AGENTS.md](AGENTS.md) says how the program is built, [docs/polar.md](docs/polar.md) what's known of Polar's service, and [docs/STATUS.md](docs/STATUS.md) what's still a guess.
 
-**You have a Polar watch and want to help?** Run `npm run probe` after connecting. It asks Polar at most 60 times and prints how the answers are built: which fields are there, and yes or no to the guesses. No health value, date, name or id. Read it, and share it in an issue if you like.
+**You have a Polar watch and want to help?** Run `npm run probe` after connecting. It asks Polar at most 90 times and prints how the answers are built: which fields are there, and yes or no to the guesses. No health value, date, name or id, and nothing about who you are. Read it, and share it in an issue if you like.
 
 ## Licence
 

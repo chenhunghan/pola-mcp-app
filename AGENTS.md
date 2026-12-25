@@ -27,13 +27,19 @@ computer. The README is written for people who aren't developers.
 - Only reading, and only for a call from an assistant. No background work, no
   keep-alive, no schedule. Assistants are told to be proactive: a routine is the
   person's decision.
+- **Who the person is never leaves `readAccount`** in `src/polar/read-more.ts`: no
+  name, email, phone, address, birthday, sex, consents or clubs. Of a route never
+  its name or coordinates.
+- What a new version asks for on top must not break a sign-in or a key from
+  before: `BASIC` in `src/polar/names.ts` is what those have. Details that nobody
+  has seen on the real service are asked for with `getMore`.
 - The client's secret and the PIN are entered only on our own pages. No tool
   takes them. Polar's error texts are never shown.
 - **No data has five reasons, and an answer names the right one**: none recorded
   (or the watch hasn't synced), not allowed at Polar, couldn't be loaded, not
   understood, and not connected. Never show a missing value as 0, and never an
   unknown shape as "no data".
-- Read each field alone (`src/polar/read.ts`): any of them can be missing, null,
+- Read each field alone (`src/polar/read.ts`, `read-more.ts`): any of them can be missing, null,
   "" or of another type.
 - Days are the watch's: they come with the data. "Today" is the person's, from
   the time zone that their browser gave. Never the server's.
@@ -85,7 +91,7 @@ computer. The README is written for people who aren't developers.
   `wrangler.jsonc`. The new release's `scripts/merge-wrangler.mjs` merges it.
   Change that file rarely, and add no `vars`: the Deploy form asks for each.
 - Never add a script called `build`: Cloudflare runs it before each deploy.
-- `server.json` is for the official MCP registry, but nothing sends it: an entry
-  can't be erased, so it comes once somebody has used this with a real watch.
+- `server.json` is this program's entry in the official MCP registry. Each release
+  sends it (`release-please.yml`), and an entry can't be erased.
   The program isn't on npm: never tell people to install it from there while the
   name isn't ours.
