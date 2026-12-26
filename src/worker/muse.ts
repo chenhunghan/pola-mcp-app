@@ -23,11 +23,13 @@ Then give the user the sign-in link. They enter the PIN of their server on its o
 
 ## Use it
 
-All of its tools only read, and nothing can change, so they can be allowed for good.
+Ask the server for its tools: this file doesn't name them, because updates add and change them. Each tool's description and annotations say what it does and whether it only reads.
 
-If Polar isn't connected yet, \`watch_connection\` gives an address that the user has to open. Never ask for a client secret or PIN.
+They only read, and nothing can change.
 
-Start with \`watch_overview\`. Compare with the user's own usual values. When data is missing, \`watch_worn\` and \`watch_sync\` may tell why; otherwise don't guess. Polar's cardio load status isn't here: don't name one from the sums. These are a sports watch's values, not a diagnosis.
+If Polar isn't connected yet, the server gives an address that the user has to open. Never ask for a client secret or PIN.
+
+Start with the overview. Compare with the user's own usual values. When data is missing, look at when the watch was worn and which syncs failed: they may tell why. Otherwise don't guess. Polar's cardio load status isn't here: don't name one from the sums. These are a sports watch's values, not a diagnosis.
 
 ## Be proactive
 
@@ -39,5 +41,5 @@ When an answer says that Polar has ended the sign-in, or asks to wait, tell the 
 
 ## Check
 
-Run \`watch_overview\` and tell the user in a sentence what you found. Then offer one routine.
+Get the overview and tell the user in a sentence what you found. Then offer one routine.
 `;

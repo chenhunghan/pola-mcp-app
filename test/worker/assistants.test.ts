@@ -27,6 +27,16 @@ describe("connecting", () => {
     expect(guide).toContain(`\`${at.origin}/token\`, for exchanging the code after sign-in and for refreshing access later, never for registering`);
   });
 
+  test("Muse's guide leaves the list of tools to the server", async () => {
+    const at = await server();
+    const guide = await (await at.get("/muse.md")).text();
+    const { tools } = await (await at.assistant()).listTools();
+    expect(tools.length).toBeGreaterThan(0);
+    // The server gives the list of tools: one in the guide misses what an update adds, and so does an allow-list
+    expect(tools.filter(({ name }) => guide.includes(name))).toEqual([]);
+    expect(guide).not.toMatch(/allow-?list|\ballow\s+(?:these|it|them|all|the)\b|allowed for good/i);
+  });
+
   test("another browser can't allow what this one was asked, and a second press connects nothing more", async () => {
     const at = await server();
     const app = await at.asking();
