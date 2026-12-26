@@ -80,7 +80,8 @@ export const noRecord = (what: string, day: string, today: string, odd: number):
 const noDetails = (odd: number): string => (odd ? "nothing that could be read." : "Polar lists it, but gave no details.");
 /** One line for each sleep of a day */
 export function sleptLines(name: string, { day, night, others, odd }: Slept & { day: string; odd: number }, today: string): string[] {
-  const told = others.map(({ sleep, outside }, i) => `${name}${night || i ? (outside ? ", outside the night" : ", another sleep") : `: ${noRecord("the night", day, today, odd)}. Outside the night`}: ${shortNight(sleep, today)}.`);
+  // Tomorrow's night isn't missing: it's still to come
+  const told = others.map(({ sleep, outside }, i) => `${name}${night || i || day > today ? (outside ? ", outside the night" : ", another sleep") : `: ${noRecord("the night", day, today, odd)}. Outside the night`}: ${shortNight(sleep, today)}.`);
   if (!night && !told.length) return [`${name}: ${noDetails(odd)}`];
   return night ? [`${name}: ${shortNight(night, today)}.`, ...told] : told;
 }
@@ -102,28 +103,28 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
   const { today } = call;
   if (!period) {
     const { items, odd } = await sleepDays(call, addDays(today, 2 - LONGEST), addDays(today, 1));
-    let newest = items[0];
+    let [newest] = items;
     if (!newest) return lines(noneFor("sleep", odd, `in the last ${LONGEST - 1} days`), await nightHint(call, today, odd), oddLine(odd));
     // A sleep of this evening counts to tomorrow. It mustn't hide last night
     let evening: string | undefined;
-    if (newest > today && items[1]) {
+    if (newest > today) {
       const slept = await nightsOf(call, newest, MORE);
-      const told = await details(call, newest, odd, slept);
-      if (slept.night) return told;
-      [evening, newest] = [told, items[1]];
+      evening = await details(call, newest, odd, slept);
+      if (slept.night) return evening;
+      newest = items[1];
     }
     // The night first: a limit that the activity meets would take it away
-    const night = await details(call, newest, odd);
-    if (newest >= today) return lines(night, evening);
+    const night = newest && (await details(call, newest, odd));
+    if (newest === today) return lines(night, evening);
     // But told after what's missing, or it passes for last night
-    return lines(`There's ${noRecord(`the night to ${longDay(today, today)}`, today, today, odd)}. The newest before it is for ${longDay(newest, today)}.`, await nightHint(call, today, odd), night, evening);
+    return lines(`There's ${noRecord(`the night to ${longDay(today, today)}`, today, today, odd)}.${newest ? ` The newest before it is for ${longDay(newest, today)}.` : ""}`, await nightHint(call, today, odd), night, evening);
   }
   const { items: days, odd } = await sleepDays(call, period.from, period.last);
   const asked = daysOf(period).length;
   // The one day that was asked for, or today: more would take a request each
   const hinted = asked === 1 ? period.from : period.from <= today && period.to >= today ? today : undefined;
   if (!days.length) return lines([noneFor("sleep", odd), await noNight(call, period), tooOld(period, today)].filter(Boolean).join(" "), hinted && (await nightHint(call, hinted, odd)), oddLine(odd));
-  if (asked === 1 && days.length === 1) return details(call, days[0]!, odd);
+  if (asked === 1 && days.length === 1 && days[0] === period.from) return details(call, period.from, odd);
   const tried = await eachDay(days, (day) => nightsOf(call, day));
   const got = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
   const missing = daysOf(period).filter((day) => !days.includes(day));
@@ -155,7 +156,7 @@ async function details(call: Call, day: string, listOdd: number, slept?: Awaited
   if (!night && !others.length) return lines(`${title}: ${noDetails(its)}`, oddLine(odd));
   return lines(
     `${title}: ${night ? oneNight(night, today) : `Polar has ${noRecord("this night", day, today, odd)}.`}`,
-    !night && (await nightHint(call, day, odd)),
+    !night && day <= today && (await nightHint(call, day, odd)),
     ...others.map(({ sleep, outside }) => `${outside ? "A sleep outside the night, which Polar counts to this day" : "Another sleep on that day"}: ${oneNight(sleep, today)}`),
     without,
     oddLine(odd),

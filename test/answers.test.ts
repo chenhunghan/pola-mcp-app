@@ -80,7 +80,7 @@ describe("the five things that no data can mean", () => {
     expect(await h.ask("watch_sleep", { from: "2026-12-20" })).toMatch(/The newest night at Polar is 13 December/);
     expect(await h.ask("watch_activity")).toMatch(/The newest day with activity at Polar is 13 December/);
     expect(await h.ask("watch_sleep")).toMatch(/^There's no record of the night to 25 December yet(.|\n)*Night to Sunday 13 December/);
-    expect(await h.ask("watch_overview")).toMatch(/no record of the night to 25 Dec yet, the newest is for 13 Dec/);
+    expect(await h.ask("watch_overview")).toMatch(/no record of the night to 25 Dec yet, the newest before it is for 13 Dec/);
   });
   test("some of the days: which ones", async () => {
     const h = await here();

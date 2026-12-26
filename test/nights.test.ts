@@ -175,7 +175,7 @@ describe("a night says what its numbers are", () => {
     const text = await h.ask("watch_sleep");
     expect(text.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December yet. The newest before it is for 25 December.", activity]);
     expect(text.split("\n")[2]).toMatch(/^Night to Friday 25 December: asleep /);
-    expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet, the newest is for 25 Dec.");
+    expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet, the newest before it is for 25 Dec.");
     // The same with a record in the list that can't be read: it may be last night's
     const give = h.fake.answer.bind(h.fake);
     h.fake.answer = async (r) => {
@@ -188,7 +188,7 @@ describe("a night says what its numbers are", () => {
     const odd = await h.ask("watch_sleep");
     expect(odd.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December that could be read. The newest before it is for 25 December.", activity.replace(", so the night's record may still come", "")]);
     expect(odd.split("\n")[2]).toMatch(/^Night to Friday 25 December: asleep /);
-    expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec that could be read, the newest is for 25 Dec.");
+    expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec that could be read, the newest before it is for 25 Dec.");
   });
   test.each<[string, () => Json[], string]>([
     ["no record", () => [], "no record of the night yet."],
@@ -229,7 +229,19 @@ describe("a night says what its numbers are", () => {
     const missing = await having([nap]);
     missing.clock.now = there.clock.now;
     expect(await missing.ask("watch_sleep")).toMatch(/^There's no record of the night to 26 December yet\. The newest before it is for 25 December\.\nBy the watch's activity .*\nNight to Friday 25 December: asleep (.|\n)*asleep 1 h 40 min/);
-    expect(await missing.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet.");
+    const morning = await missing.ask("watch_overview");
+    expect(morning).toContain("Sleep: no record of the night to 26 Dec yet, the newest before it is for 25 Dec.");
+    expect(morning).toContain(`Night to 27 Dec, outside the night: ${says}.`);
+    expect(morning).toMatch(/Night to 25 Dec: asleep/);
+    // Tomorrow's night isn't missing: it's still to come
+    expect(await missing.ask("watch_sleep", { from: "2026-12-25", to: "2026-12-27" })).toContain(`\n27 Dec, outside the night: ${says}.\n26 Dec: no record of the night yet.\nBy the watch's activity`);
+    expect(await missing.ask("watch_sleep", { from: TODAY })).toContain("\n26 Dec: no record of the night yet.");
+    const only = await having([nap], (d) => (d.sleeps = [nap]));
+    only.clock.now = there.clock.now;
+    only.fake.heard = [];
+    expect(await only.ask("watch_sleep")).toMatch(/^There's no record of the night to 26 December yet\.\nBy the watch's activity .* on 26 Dec, .*\nNight to Sunday 27 December: (.|\n)*asleep 1 h 40 min/);
+    expect(only.fake.heard.filter((r) => /activity/.test(r.path)).map((r) => r.query.get("from"))).toEqual([TODAY]);
+    expect(await only.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet.");
     expect(await missing.ask("watch_overview", { days: 7 })).toContain("Nights without a record: 1 of 7.");
     // A traveller's watch can be a day ahead: that one is the newest night
     const ahead = await having([sleep("2026-12-27", [TODAY, "19:00:00"], ["2026-12-27", "02:00:00"]), night(TODAY, 1, ZONE)]);
