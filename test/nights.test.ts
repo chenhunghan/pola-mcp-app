@@ -234,7 +234,10 @@ describe("a night says what its numbers are", () => {
     expect(morning).toContain(`Night to 27 Dec, outside the night: ${says}.`);
     expect(morning).toMatch(/Night to 25 Dec: asleep/);
     // Tomorrow's night isn't missing: it's still to come
-    expect(await missing.ask("watch_sleep", { from: "2026-12-25", to: "2026-12-27" })).toContain(`\n27 Dec, outside the night: ${says}.\n26 Dec: no record of the night yet.\nBy the watch's activity`);
+    expect(await missing.ask("watch_sleep", { from: "2026-12-25", to: "2026-12-27" })).toMatch(/\n26 Dec: no record of the night yet\.\nBy the watch's activity .*\n27 Dec, outside the night: asleep 1 h 40 min.*\n25 Dec: asleep/);
+    // Last night first, also when it's there
+    expect(await there.ask("watch_sleep", { from: "2026-12-25", to: "2026-12-27" })).toMatch(/\n26 Dec: asleep .*\n27 Dec, outside the night: .*\n25 Dec: asleep/);
+    expect(await there.ask("watch_overview")).toMatch(/\nSleep: asleep .*\nNight to 27 Dec, outside the night: /);
     expect(await missing.ask("watch_sleep", { from: TODAY })).toContain("\n26 Dec: no record of the night yet.");
     const only = await having([nap], (d) => (d.sleeps = [nap]));
     only.clock.now = there.clock.now;
@@ -247,6 +250,11 @@ describe("a night says what its numbers are", () => {
     const ahead = await having([sleep("2026-12-27", [TODAY, "19:00:00"], ["2026-12-27", "02:00:00"]), night(TODAY, 1, ZONE)]);
     ahead.clock.now = Date.parse("2026-12-26T21:00:00+02:00");
     expect(await ahead.ask("watch_sleep")).toMatch(/^Night to Sunday 27 December: asleep 6 h 55 min/);
+    // An older night, shown because the week has none, isn't in the week's average
+    ahead.fake.data!.sleeps = ahead.fake.data!.sleeps.filter((n) => n["sleepDate"] > TODAY || n["sleepDate"] < "2026-12-15");
+    const week = await ahead.ask("watch_overview", { days: 7 });
+    expect(week).toMatch(/Night to 27 Dec: asleep(.|\n)*Night to 14 Dec: asleep/);
+    expect(week).not.toContain("Average");
   });
   test("the overview asks once for today's activity, for the steps and the night", async () => {
     for (const change of [(d: ReturnType<typeof dataOf>) => void (d.sleeps = []), () => undefined]) {

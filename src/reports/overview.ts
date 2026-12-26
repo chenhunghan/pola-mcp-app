@@ -4,7 +4,7 @@ import { eachDay, failedLine, lines, number, oddLine, sumOf } from "../say.js";
 import { Tell } from "../tell.js";
 import { activityOf, soFar } from "./activity.js";
 import { hrv, level, LONGEST as RECHARGE_DAYS, recharges } from "./recharge.js";
-import { averages, LONGEST as SLEEP_DAYS, nightHint, nightsOf, noRecord, sleepDays, sleptLines } from "./sleep.js";
+import { averages, isEvening, LONGEST as SLEEP_DAYS, nightHint, nightsOf, noRecord, sleepDays, sleptLines } from "./sleep.js";
 import { bySport, Sports, totals, workouts } from "./workouts.js";
 
 // In one request each, with tomorrow: a traveller's watch can be a day ahead
@@ -32,10 +32,10 @@ async function sleep(call: Call, days: number, active: ReturnType<typeof activit
   const late = !all.includes(today) && !nights.some((n) => n.day > today && n.night) && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}${before ? `, the newest before it is for ${shortDay(before, today)}` : ""}.`;
   const allOdd = nights.reduce((sum, n) => sum + n.odd, odd);
   const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today, allOdd, active));
-  const known = nights.flatMap(({ night }) => night ?? []);
+  const known = nights.flatMap(({ day, night }) => (wanted.includes(day) && night) || []);
   // Also a day with only a sleep outside the night
   const missing = days - wanted.filter((day) => day <= today).length + nights.filter((n) => wanted.includes(n.day) && n.day <= today && !n.night && n.others.length).length;
-  return { lines: [late, ...told(nights.filter((n) => n.day >= today)), hint, ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !allOdd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
+  return { lines: [late, ...told(nights.filter((n) => n.day >= today && !isEvening(n, today))), hint, ...told(nights.filter((n) => isEvening(n, today))), ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !allOdd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
 }
 
 async function recharge(call: Call, days: number): Promise<Told> {

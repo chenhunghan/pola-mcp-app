@@ -76,6 +76,8 @@ const shortNight = (n: Night, today: string): string =>
 
 /** "no record of the night yet". Never "no sleep": the person may have slept. `odd`: the one that couldn't be read may be it */
 export const noRecord = (what: string, day: string, today: string, odd: number): string => `no record of ${what}${odd ? " that could be read" : day < today ? "" : " yet"}`;
+/** Tomorrow's, without a night: a sleep of this evening. It's told after last night */
+export const isEvening = ({ day, night }: { day: string; night: Night | undefined }, today: string): boolean => day > today && !night;
 /** Of a day that the list has, and whose details hold no sleep */
 const noDetails = (odd: number): string => (odd ? "nothing that could be read." : "Polar lists it, but gave no details.");
 /** One line for each sleep of a day */
@@ -135,9 +137,10 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
   return lines(
     `Nights to ${longSpan(period, today)}, by the day of waking:`,
     // What's missing of last night first, or an older one passes for it
-    ...told(got.filter((g) => g.day >= today)),
+    ...told(got.filter((g) => g.day >= today && !isEvening(g, today))),
     missing.includes(today) && `${shortDay(today, today)}: ${noRecord("the night", today, today, odd)}.`,
     lacks && (await nightHint(call, today, allOdd)),
+    ...told(got.filter((g) => isEvening(g, today))),
     ...told(got.filter((g) => g.day < today)),
     main.length > 0 && averages(main),
     noneRecorded(missing.filter((day) => day !== today), today, odd, "night"),
