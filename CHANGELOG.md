@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.3...pola-mcp-app-v0.2.4) (2026-12-26)
+
+
+### Bug Fixes
+
+* **muse:** leave the list of tools to the server ([#10](https://github.com/chenhunghan/pola-mcp-app/issues/10)) ([9f23340](https://github.com/chenhunghan/pola-mcp-app/commit/9f233409bb930a7d051abe7dcc3cad9184d0f434))
+
 ## [0.2.3](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.2...pola-mcp-app-v0.2.3) (2026-12-26)
 
 
