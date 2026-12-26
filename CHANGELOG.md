@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.2...pola-mcp-app-v0.2.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* an evening sleep isn't told as the night, and every sleep has its dates ([#8](https://github.com/chenhunghan/pola-mcp-app/issues/8)) ([0b91275](https://github.com/chenhunghan/pola-mcp-app/commit/0b91275c6ec1a438df71b9f5663975dfa6a53c8f))
+
 ## [0.2.2](https://github.com/chenhunghan/pola-mcp-app/compare/pola-mcp-app-v0.2.1...pola-mcp-app-v0.2.2) (2026-12-25)
 
 
