@@ -73,9 +73,11 @@ function oneNight(n: Night, today: string): string {
 const shortNight = (n: Night, today: string): string =>
   parts(asleep(n, today), n.score !== undefined && `score ${number(n.score)}`, n.stages?.deep !== undefined && `deep ${length(n.stages.deep)}`, n.stages?.rem !== undefined && `REM ${length(n.stages.rem)}`, n.lengthOnly && "only the length measured", n.batteryRanOut && "battery ran out", n.edited && "times changed by the person");
 
+/** "no record of the night yet". Never "no sleep": the person may have slept. `odd`: the one that couldn't be read may be it */
+export const noRecord = (what: string, day: string, today: string, odd: number): string => `no record of ${what}${odd ? " that could be read" : day < today ? "" : " yet"}`;
 /** One line for each sleep of a day */
-export function sleptLines(name: string, { night, others }: Slept, today: string): string[] {
-  const told = others.map(({ sleep, outside }, i) => `${name}${night || i ? (outside ? ", outside the night" : ", another sleep") : ": no night's sleep. Outside the night"}: ${shortNight(sleep, today)}.`);
+export function sleptLines(name: string, { day, night, others, odd }: Slept & { day: string; odd: number }, today: string): string[] {
+  const told = others.map(({ sleep, outside }, i) => `${name}${night || i ? (outside ? ", outside the night" : ", another sleep") : `: ${noRecord("the night", day, today, odd)}. Outside the night`}: ${shortNight(sleep, today)}.`);
   return night ? [`${name}: ${shortNight(night, today)}.`, ...told] : told;
 }
 
@@ -100,8 +102,9 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
     if (!newest) return lines(noneFor("sleep", odd, `in the last ${LONGEST - 1} days`), await nightHint(call, today), oddLine(odd));
     // The night first: a limit that the activity meets would take it away
     const night = await details(call, newest, odd);
-    const late = newest < today && (odd ? "This is the newest night that could be read." : `There's no night to ${longDay(today, today)} yet: this is the newest at Polar.`);
-    return lines(night, late, newest < today && (await nightHint(call, today)));
+    if (newest >= today) return night;
+    // But told after what's missing, or it passes for last night
+    return lines(`There's ${noRecord(`the night to ${longDay(today, today)}`, today, today, odd)}. The newest record is for ${longDay(newest, today)}.`, await nightHint(call, today), night);
   }
   const { items: days, odd } = await sleepDays(call, period.from, period.last);
   const asked = daysOf(period).length;
@@ -136,7 +139,7 @@ async function details(call: Call, day: string, listOdd: number): Promise<string
   const { today } = call;
   if (!night && !others.length) return lines(`${title}: Polar lists it, but gave no details.`, oddLine(odd));
   return lines(
-    `${title}: ${night ? oneNight(night, today) : `Polar has no night's sleep for it${day < today ? "" : " yet"}.`}`,
+    `${title}: ${night ? oneNight(night, today) : `Polar has ${noRecord("this night", day, today, odd)}.`}`,
     !night && (await nightHint(call, day)),
     ...others.map(({ sleep, outside }) => `${outside ? "A sleep outside the night, which Polar counts to this day" : "Another sleep on that day"}: ${oneNight(sleep, today)}`),
     without,

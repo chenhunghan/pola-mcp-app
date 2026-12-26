@@ -4,7 +4,7 @@ import { eachDay, failedLine, lines, number, oddLine, sumOf } from "../say.js";
 import { Tell } from "../tell.js";
 import { activityOf, soFar } from "./activity.js";
 import { hrv, level, LONGEST as RECHARGE_DAYS, recharges } from "./recharge.js";
-import { averages, LONGEST as SLEEP_DAYS, nightHint, nightsOf, sleepDays, sleptLines } from "./sleep.js";
+import { averages, LONGEST as SLEEP_DAYS, nightHint, nightsOf, noRecord, sleepDays, sleptLines } from "./sleep.js";
 import { bySport, Sports, totals, workouts } from "./workouts.js";
 
 // In one request each, with tomorrow: a traveller's watch can be a day ahead
@@ -23,7 +23,7 @@ async function sleep(call: Call, days: number): Promise<Told> {
     return { ...none, lines: [...none.lines, (await nightHint(call, today)) ?? ""] };
   }
   const wanted = all.filter((day) => day > addDays(today, -days));
-  const late = newest < today && (odd ? `Sleep: the newest night that could be read is to ${shortDay(newest, today)}.` : `Sleep: no night to ${shortDay(today, today)} yet, the newest is to ${shortDay(newest, today)}.`);
+  const late = newest < today && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}, the newest is for ${shortDay(newest, today)}.`;
   // Without one in these days, the newest there is
   const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
   const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));

@@ -79,8 +79,8 @@ describe("the five things that no data can mean", () => {
     expect(await h.ask("watch_recharge")).toMatch(/The newest Nightly Recharge at Polar is 13 December, so the watch can do it/);
     expect(await h.ask("watch_sleep", { from: "2026-12-20" })).toMatch(/The newest night at Polar is 13 December/);
     expect(await h.ask("watch_activity")).toMatch(/The newest day with activity at Polar is 13 December/);
-    expect(await h.ask("watch_sleep")).toMatch(/^Night to Sunday 13 December(.|\n)*no night to 25 December yet/);
-    expect(await h.ask("watch_overview")).toMatch(/no night to 25 Dec yet, the newest is to 13 Dec/);
+    expect(await h.ask("watch_sleep")).toMatch(/^There's no record of the night to 25 December yet(.|\n)*Night to Sunday 13 December/);
+    expect(await h.ask("watch_overview")).toMatch(/no record of the night to 25 Dec yet, the newest is for 13 Dec/);
   });
   test("some of the days: which ones", async () => {
     const h = await here();
@@ -196,7 +196,7 @@ describe("a part fails", () => {
       const text = await h.ask(tool, args as Record<string, unknown>);
       expect(text, tool).toMatch(/\d+ records? couldn't be read/);
       expect(text, tool).not.toContain("the reason isn't known");
-      expect(text, tool).not.toMatch(/Nights without a record|no night to|There's no night|There's none/);
+      expect(text, tool).not.toMatch(/Nights without a record|no record of .* yet|There's none/);
     }
   });
   test("all of it is one error", async () => {
@@ -382,6 +382,9 @@ describe("questions as assistants send them", () => {
     expect(tools).toHaveLength(16);
     for (const t of tools) expect(t.annotations).toEqual({ readOnlyHint: true, openWorldHint: true });
     expect(INSTRUCTIONS.length).toBeLessThanOrEqual(1500);
+    // Whose night "last night" is
+    expect(INSTRUCTIONS).toMatch(/"Last night" is the night to today\. While its record is missing, say so first .* never give an older night or a sleep outside the night as last night's/);
+    expect(tools.find((t) => t.name === "watch_sleep")?.description).toContain("for last night leave the days out, or give today's date, not yesterday's");
     // At most one line of the smallest assistants' context
     expect(JSON.stringify(tools).length).toBeLessThan(12_000);
   });
