@@ -41,9 +41,9 @@ function classes(worn: Worn, until: number, wanted: Class[]): string {
   return wanted.flatMap((is) => (times.has(is) ? [`${is === "unknown" ? "of an unknown kind" : is} ${length((times.get(is) ?? 0) * 60)}`] : [])).join(", ");
 }
 /** In seconds, by the watch that knows the most. Undefined also when it can't be had: it's only a help for another answer */
-export async function asleepByNoon(call: Call, day: string): Promise<number | undefined> {
+export async function asleepByNoon(call: Call, day: string, asked = activityOf(call, day)): Promise<number | undefined> {
   try {
-    const { active } = await activityOf(call, day);
+    const { active } = await asked;
     return Math.max(0, ...(active?.devices ?? []).map((worn) => timesOf(worn, Math.min(known(worn, day, call), 720)).get("asleep") ?? 0)) * 60 || undefined;
   } catch (err) {
     if (!(err instanceof Tell)) throw err;

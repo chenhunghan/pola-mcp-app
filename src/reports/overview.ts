@@ -14,27 +14,28 @@ type Told = { lines: string[]; none?: true };
 
 const nothing = (what: string, when: string, odd: number): Told => (odd ? { lines: [`${what}: nothing that could be read ${when}.`, oddLine(odd) ?? ""] } : { lines: [`${what}: none ${when}.`], none: true });
 
-async function sleep(call: Call, days: number): Promise<Told> {
+async function sleep(call: Call, days: number, active: ReturnType<typeof activityOf>): Promise<Told> {
   const { today } = call;
   const { items: all, odd } = await sleepDays(call, addDays(today, 2 - SLEEP_DAYS), addDays(today, 1));
   const [newest] = all;
   if (!newest) {
     const none = nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
-    return { ...none, lines: [...none.lines, (await nightHint(call, today)) ?? ""] };
+    return { ...none, lines: [...none.lines, (await nightHint(call, today, odd, active)) ?? ""] };
   }
   const wanted = all.filter((day) => day > addDays(today, -days));
   const late = newest < today && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}, the newest is for ${shortDay(newest, today)}.`;
   // Without one in these days, the newest there is
   const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
   const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
-  const told = nights.flatMap((n) => {
+  const told = (some: typeof nights) => some.flatMap((n) => {
     const name = days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`;
     return n.night || n.others.length ? sleptLines(name, n, today) : [`${name}: Polar gave no details.`];
   });
-  const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today));
+  const allOdd = nights.reduce((sum, n) => sum + n.odd, odd);
+  const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today, allOdd, active));
   const known = nights.flatMap(({ night }) => night ?? []);
   const missing = days - wanted.length;
-  return { lines: [late, ...told, hint, days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(tried.reduce((sum, t) => sum + ("got" in t ? t.got.odd : 0), odd))].filter((l) => l !== undefined && l !== false) };
+  return { lines: [late, ...told(nights.filter((n) => n.day >= today)), hint, ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
 }
 
 async function recharge(call: Call, days: number): Promise<Told> {
@@ -59,9 +60,9 @@ async function training(call: Call, days: number): Promise<Told> {
   return { lines: [`Workouts, last 7 days: ${recent.length ? `${recent.length}, ${totals(recent, { metres: days > 1 })}` : "none"}. The three weeks before: ${earlier}.`, sports ? `Sports: ${bySport(recent, sports)}.` : "", sports?.note ?? "", oddLine(odd) ?? ""] };
 }
 
-async function activity(call: Call): Promise<Told> {
+async function activity(call: Call, active: ReturnType<typeof activityOf>): Promise<Told> {
   const { today } = call;
-  const tried = await eachDay([today, addDays(today, -1)], (day) => activityOf(call, day));
+  const tried = await eachDay([today, addDays(today, -1)], (day) => (day === today ? active : activityOf(call, day)));
   let odd = 0;
   const told = tried.flatMap((t) => {
     if (!("got" in t)) return [];
@@ -79,11 +80,14 @@ async function activity(call: Call): Promise<Told> {
 
 export async function overviewReport(call: Call, days: number): Promise<string> {
   const { today } = call;
-  const kinds = [["Sleep", sleep], ["Nightly Recharge", recharge], ["Workouts", training], ["Steps", activity]] as const;
+  // Asked once, for the steps and for a night that's missing. Both see by themselves when it fails
+  const active = activityOf(call, today);
+  active.catch(() => undefined);
+  const kinds = [["Sleep", () => sleep(call, days, active)], ["Nightly Recharge", () => recharge(call, days)], ["Workouts", () => training(call, days)], ["Steps", () => activity(call, active)]] as const;
   const tried = await Promise.all(
     kinds.map(async ([name, of]): Promise<{ name: string; told?: Told; failed?: Tell }> => {
       try {
-        return { name, told: await of(call, days) };
+        return { name, told: await of() };
       } catch (err) {
         if (!(err instanceof Tell)) throw err;
         return { name, failed: err };
