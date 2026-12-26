@@ -81,7 +81,7 @@ describe("in the answers", () => {
     const one = night(day, 1, HELSINKI, { from: "23:00:00", to: "07:00:00" });
     delete one["sleepEvaluation"].asleepDuration;
     h.fake.data = { ...dataOf("full", h.clock.now, HELSINKI), sleeps: [one] };
-    expect(await h.ask("watch_sleep")).toContain(day === "2026-03-29" ? "in bed 23:00–7:00 (7 h)" : "in bed 23:00–7:00 (9 h)");
+    expect(await h.ask("watch_sleep")).toContain(day === "2026-03-29" ? "in bed 28 Mar 23:00 – 29 Mar 7:00 (7 h)" : "in bed 24 Oct 23:00 – 25 Oct 7:00 (9 h)");
   });
   test("a workout at 23:50 is on the day when it began, also at the turn of the year", async () => {
     const h = await here({ now: at("2027-01-01T10:00:00+02:00") });

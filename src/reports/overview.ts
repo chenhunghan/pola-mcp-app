@@ -4,7 +4,7 @@ import { eachDay, failedLine, lines, number, oddLine, sumOf } from "../say.js";
 import { Tell } from "../tell.js";
 import { activityOf, soFar } from "./activity.js";
 import { hrv, level, LONGEST as RECHARGE_DAYS, recharges } from "./recharge.js";
-import { averages, LONGEST as SLEEP_DAYS, nightsOf, shortNight, sleepDays } from "./sleep.js";
+import { averages, isEvening, LONGEST as SLEEP_DAYS, nightHint, nightsOf, noRecord, sleepDays, sleptLines } from "./sleep.js";
 import { bySport, Sports, totals, workouts } from "./workouts.js";
 
 // In one request each, with tomorrow: a traveller's watch can be a day ahead
@@ -14,20 +14,28 @@ type Told = { lines: string[]; none?: true };
 
 const nothing = (what: string, when: string, odd: number): Told => (odd ? { lines: [`${what}: nothing that could be read ${when}.`, oddLine(odd) ?? ""] } : { lines: [`${what}: none ${when}.`], none: true });
 
-async function sleep(call: Call, days: number): Promise<Told> {
+async function sleep(call: Call, days: number, active: ReturnType<typeof activityOf>): Promise<Told> {
   const { today } = call;
   const { items: all, odd } = await sleepDays(call, addDays(today, 2 - SLEEP_DAYS), addDays(today, 1));
   const [newest] = all;
-  if (!newest) return nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
+  if (!newest) {
+    const none = nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
+    return { ...none, lines: [...none.lines, (await nightHint(call, today, odd, active)) ?? ""] };
+  }
   const wanted = all.filter((day) => day > addDays(today, -days));
-  const late = newest < today && (odd ? `Sleep: the newest night that could be read is to ${shortDay(newest, today)}.` : `Sleep: no night to ${shortDay(today, today)} yet, the newest is to ${shortDay(newest, today)}.`);
-  // Without one in these days, the newest there is
-  const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
-  const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, night: t.got.nights[0] }] : []));
-  const told = nights.map(({ day, night }) => `${days === 1 && day === today ? "Sleep" : `Night to ${shortDay(day, today)}`}: ${night ? shortNight(night) : "Polar gave no details"}.`);
-  const known = nights.flatMap(({ night }) => night ?? []);
-  const missing = days - wanted.length;
-  return { lines: [late, ...told, days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(tried.reduce((sum, t) => sum + ("got" in t ? t.got.odd : 0), odd))].filter((l) => l !== undefined && l !== false) };
+  // Without one in these days, the newest there is. One for tomorrow can be a sleep of this evening
+  const before = all.find((day) => day <= today);
+  const tried = await eachDay(before && !wanted.includes(before) ? [...wanted, before] : wanted, (day) => nightsOf(call, day));
+  const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
+  const told = (some: typeof nights) => some.flatMap((n) => sleptLines(days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`, n, today, odd));
+  // Or the night of a watch that's a day ahead
+  const late = !all.includes(today) && !nights.some((n) => n.day > today && n.night) && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}${before ? `, the newest before it is for ${shortDay(before, today)}` : ""}.`;
+  const allOdd = nights.reduce((sum, n) => sum + n.odd, odd);
+  const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today, allOdd, active));
+  const known = nights.flatMap(({ day, night }) => (wanted.includes(day) && night) || []);
+  // Also a day with only a sleep outside the night
+  const missing = days - wanted.filter((day) => day <= today).length + nights.filter((n) => wanted.includes(n.day) && n.day <= today && !n.night && n.others.length).length;
+  return { lines: [late, ...told(nights.filter((n) => n.day >= today && !isEvening(n, today))), hint, ...told(nights.filter((n) => isEvening(n, today))), ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !allOdd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
 }
 
 async function recharge(call: Call, days: number): Promise<Told> {
@@ -52,9 +60,9 @@ async function training(call: Call, days: number): Promise<Told> {
   return { lines: [`Workouts, last 7 days: ${recent.length ? `${recent.length}, ${totals(recent, { metres: days > 1 })}` : "none"}. The three weeks before: ${earlier}.`, sports ? `Sports: ${bySport(recent, sports)}.` : "", sports?.note ?? "", oddLine(odd) ?? ""] };
 }
 
-async function activity(call: Call): Promise<Told> {
+async function activity(call: Call, active: ReturnType<typeof activityOf>): Promise<Told> {
   const { today } = call;
-  const tried = await eachDay([today, addDays(today, -1)], (day) => activityOf(call, day));
+  const tried = await eachDay([today, addDays(today, -1)], (day) => (day === today ? active : activityOf(call, day)));
   let odd = 0;
   const told = tried.flatMap((t) => {
     if (!("got" in t)) return [];
@@ -72,11 +80,14 @@ async function activity(call: Call): Promise<Told> {
 
 export async function overviewReport(call: Call, days: number): Promise<string> {
   const { today } = call;
-  const kinds = [["Sleep", sleep], ["Nightly Recharge", recharge], ["Workouts", training], ["Steps", activity]] as const;
+  // Asked once, for the steps and for a night that's missing. Both see by themselves when it fails
+  const active = activityOf(call, today);
+  active.catch(() => undefined);
+  const kinds = [["Sleep", () => sleep(call, days, active)], ["Nightly Recharge", () => recharge(call, days)], ["Workouts", () => training(call, days)], ["Steps", () => activity(call, active)]] as const;
   const tried = await Promise.all(
     kinds.map(async ([name, of]): Promise<{ name: string; told?: Told; failed?: Tell }> => {
       try {
-        return { name, told: await of(call, days) };
+        return { name, told: await of() };
       } catch (err) {
         if (!(err instanceof Tell)) throw err;
         return { name, failed: err };

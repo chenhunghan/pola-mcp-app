@@ -45,7 +45,7 @@ Also guessed: a night that the person corrected is one whose start or end was mo
 
 After a probe: correct the imitation, [polar.md](polar.md) and this table, and change "guess" to "seen on a real account" with the date.
 
-Our own choices: RMSSD leaves out beats with movement, without skin contact, sent late or with a possible error over 30 ms, and needs 30 pairs. A beat without a possible error is used, and the answer says how many there were. A climb of a route counts changes of 3 m or more in its points' heights.
+Our own choices: a sleep within one calendar day and under 5 hours is told as outside the night when it ended the day before the one that Polar counts it to, or lies between 9:00 and 22:00. It isn't in the averages. A longer one is told as the night, since some people sleep by day. While today's night is missing, the activity from midnight to noon says whether the person slept. RMSSD leaves out beats with movement, without skin contact, sent late or with a possible error over 30 ms, and needs 30 pairs. A beat without a possible error is used, and the answer says how many there were. A climb of a route counts changes of 3 m or more in its points' heights.
 
 ## Not there
 

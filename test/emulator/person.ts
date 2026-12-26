@@ -10,10 +10,17 @@ export const PROFILES: Profile[] = ["full", "basic", "old", "sensor", "two", "st
 const DAY = 86_400_000;
 export const DAYS = 120;
 const pad = (n: number) => String(n).padStart(2, "0");
+/** One for each zone: a new one for every time took gigabytes, and GitHub's computers have too few for that */
+const formats = new Map<string, { day: Intl.DateTimeFormat; clock: Intl.DateTimeFormat }>();
+function formatOf(zone: string) {
+  const made = formats.get(zone) ?? { day: new Intl.DateTimeFormat("sv-SE", { timeZone: zone }), clock: new Intl.DateTimeFormat("sv-SE", { timeZone: zone, timeStyle: "medium" }) };
+  formats.set(zone, made);
+  return made;
+}
 /** Of the emulator's own, so that a mistake in the program's days shows */
-export const dayAt = (ms: number, zone: string): string => new Intl.DateTimeFormat("sv-SE", { timeZone: zone }).format(ms);
+export const dayAt = (ms: number, zone: string): string => formatOf(zone).day.format(ms);
 export const plus = (day: string, n: number): string => new Date(Date.parse(`${day}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const clockAt = (ms: number, zone: string): string => new Intl.DateTimeFormat("sv-SE", { timeZone: zone, timeStyle: "medium" }).format(ms);
+const clockAt = (ms: number, zone: string): string => formatOf(zone).clock.format(ms);
 export function offsetOf(ms: number, zone: string): number {
   const local = Date.parse(`${dayAt(ms, zone)}T${clockAt(ms, zone)}Z`);
   return Math.round((local - ms) / 60_000);
