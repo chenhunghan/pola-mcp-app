@@ -39,7 +39,7 @@ Suomeksi: kysy tekoälyavustajalta, mitä Polar-kellosi on mitannut: uni, Nightl
 An answer looks like this (the numbers are invented):
 
 > Friday 25 December 2026\
-> Sleep: asleep 7 h 12 min, 23:08–6:49, score 78, deep 1 h 20 min, REM 1 h 47 min.\
+> Sleep: asleep 7 h 12 min, in bed 24 Dec 23:08 – 25 Dec 6:49 (7 h 41 min), score 78, deep 1 h 20 min, REM 1 h 47 min.\
 > Nightly Recharge: OK (4 of 6). HRV 41 ms, usual 38.\
 > Workouts, last 7 days: 4, 3 h 50 min, training load 312. The three weeks before: training load 260 a week.\
 > Steps: 3,204 so far today until 14:05, 9,870 yesterday.\
@@ -51,6 +51,7 @@ It only reads: it can't change anything in your Polar account. Polar also gives 
 
 - **What may not work yet.** It was built from Polar's public documents. One person has tried it, with a Polar Ignite 3: sleep, Nightly Recharge, workouts, steps and skin temperature work. **Heart rate, tests and plans haven't been seen with data yet, and the diary and what comes after it in the list above haven't been tried with a real watch.** [What's still a guess](docs/STATUS.md)
 - **Only what your watch has sent to Polar Flow.** Today's data comes when the watch has synced. An answer says when something wasn't recorded, wasn't allowed, or couldn't be loaded.
+- **One sleep a day.** Polar counts a day of sleep from 18:00 to 18:00 and keeps the longest sleep in it. While last night's record is missing, the Flow app can show a short sleep of the evening before as today's. An answer says that it isn't the night.
 - **Not everything in the Flow app:** cardio load status, SleepWise, maps of your routes and your profile picture aren't there.
 - **One Polar account** for each copy of this program.
 

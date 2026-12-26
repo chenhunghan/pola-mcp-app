@@ -60,7 +60,7 @@ describe.each(PROFILES)("a watch that is %s", (profile) => {
       // A value of 0 is one that wasn't measured
       expect(text, which).not.toMatch(/(?<![.,\d])0 (steps|km|m|min|kcal|ms)\b|(score|pulse|load) 0\b/i);
       expect(text, which).not.toMatch(/ {2}|\n\n|\.\.|,,| ,| \./);
-      expect(text.length, which).toBeLessThanOrEqual(tool === "watch_overview" ? 1500 : MOST_CHARACTERS);
+      expect(text.length, which).toBeLessThanOrEqual(tool === "watch_overview" ? 1800 : MOST_CHARACTERS);
       expect(text, which).not.toContain("cut here");
       largest = Math.max(largest, text.length);
       most = Math.max(most, h.fake.asked);

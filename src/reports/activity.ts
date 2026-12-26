@@ -2,6 +2,7 @@ import { addDays, daysOf, localOf, longDay, type Period, shortDay, two } from ".
 import type { Call } from "../polar/client.js";
 import { type Active, type Class, type Found, readActiveDays, readActivity, type Worn } from "../polar/read.js";
 import { eachDay, failedLine, helpWithReason, inPieces, length, lines, noneFor, noneRecorded, number, oddLine, tooOld } from "../say.js";
+import { Tell } from "../tell.js";
 
 /** docs: the longest time without features, which gives only the days */
 const LONGEST = 90;
@@ -26,14 +27,28 @@ const at = (minutes: number): string => `${Math.floor(minutes / 60)}:${two(Math.
 const ORDER: Class[] = ["light", "moderate", "vigorous", "sitting", "asleep", "not worn", "unknown"];
 /** What a line about one of many days has */
 const FEW: Class[] = ["moderate", "vigorous", "sitting", "not worn"];
-/** Each class lasts until the next one begins */
-function classes(worn: Worn, until: number, wanted: Class[]): string {
+/** In minutes. Each class lasts until the next one begins */
+function timesOf(worn: Worn, until: number): Map<Class, number> {
   const times = new Map<Class, number>();
   worn.classes.forEach((c, i) => {
     const end = Math.min(worn.classes[i + 1]?.from ?? until, until);
     if (end > c.from) times.set(c.is, (times.get(c.is) ?? 0) + end - c.from);
   });
+  return times;
+}
+function classes(worn: Worn, until: number, wanted: Class[]): string {
+  const times = timesOf(worn, until);
   return wanted.flatMap((is) => (times.has(is) ? [`${is === "unknown" ? "of an unknown kind" : is} ${length((times.get(is) ?? 0) * 60)}`] : [])).join(", ");
+}
+/** In seconds, by the watch that knows the most. Undefined also when it can't be had: it's only a help for another answer */
+export async function asleepByNoon(call: Call, day: string): Promise<number | undefined> {
+  try {
+    const { active } = await activityOf(call, day);
+    return Math.max(0, ...(active?.devices ?? []).map((worn) => timesOf(worn, Math.min(known(worn, day, call), 720)).get("asleep") ?? 0)) * 60 || undefined;
+  } catch (err) {
+    if (!(err instanceof Tell)) throw err;
+    return undefined;
+  }
 }
 export const steps = (worn: Worn): string => (worn.steps === undefined ? "steps not given" : `${number(worn.steps)} steps`);
 export const soFar = (worn: Worn, day: string, call: Call): string | undefined => (known(worn, day, call) < 1435 ? at(known(worn, day, call)) : undefined);

@@ -30,6 +30,9 @@ Base `https://www.polaraccesslink.com/v4/data`, `Authorization: Bearer …`, onl
 - Statuses 200, 400, 403 and 500, and 429 over the limit (docs). The program also expects 401. v3's docs have `RateLimit-Reset` with two numbers of seconds, for the short limit and for the day's; whether v4 sends it isn't known. The body of an error has `errorMessage`, which is never shown.
 - 3,000 requests in 15 minutes and 100,000 a day for each client (docs).
 - On that account the answers for sleep, workouts and devices came as documented. Those of `/nightly-recharge-results`, `/activity/list`, `/temperature-measurements` and `/training-target/calendar-targets` weren't wrapped in the documented names. How they are isn't known yet, but finding the list by its records' own fields works for them (seen on a real account with 0.1.2, 25 December 2026; the plans were empty, rightly). The program does the same everywhere, also for the calls that answer with one object, and its error names the fields that came.
+- A day of sleep goes from 18:00 to 18:00, and only the longest sleep in it is kept ([Polar's help](https://support.polar.com/en/sleep-plus-stages-sleep-tracking)). So a sleep that ends in the evening after 18:00 has the next day's `sleepDate`. A short sleep without stages was the only record of a day whose night was missing, in the Flow app too (seen on a real account, December 2026; its `sleepStart` wasn't looked at).
+- `asleepDuration` is the time in bed without the interruptions, which Polar calls "actual sleep" in its help. The Flow app shows the time in bed first (seen on a real account).
+- Nightly Recharge can come with an `ansStatus` of 0 and neither a result nor an HRV (seen on a real account): it wasn't measured.
 - Nothing there: an empty list or a missing one (docs), or `{}` (seen live).
 - Numbers can come as text: `"28800s"`, `"1200000"` (docs and seen live).
 - How far back the data goes isn't stated.

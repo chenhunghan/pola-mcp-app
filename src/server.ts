@@ -73,7 +73,7 @@ export function createServer(polar: Polar, wayIn: WayIn): McpServer {
     "watch_sleep",
     {
       title: "Sleep",
-      description: "Time asleep, stages, interruptions, sleep score and the person's own rating. One night in detail, or a line for each night with averages. A night belongs to the day of waking.",
+      description: "Time asleep, stages, interruptions, sleep score and the person's own rating. One night in detail, or a line for each night with averages. A night belongs to the day of waking. Time asleep is the time in bed without the interruptions; the Polar Flow app shows the time in bed first. Polar keeps one sleep a day, counted from 18:00 to 18:00, so while a night is missing, a short sleep of the evening before can stand in its place: it's told as outside the night.",
       inputSchema: z.object(days(28, "the newest night")),
       annotations: READS,
     },

@@ -145,7 +145,7 @@ export interface Night {
   start: Local | undefined;
   end: Local | undefined;
   asleep: number | undefined;
-  stages: { light: number | undefined; deep: number | undefined; rem: number | undefined } | undefined;
+  stages: { light: number | undefined; deep: number | undefined; rem: number | undefined; unknown: number | undefined } | undefined;
   awake: number | undefined;
   interruptions: number | undefined;
   efficiency: number | undefined;
@@ -179,7 +179,7 @@ export const readNights = (answer: unknown): Found<Night> =>
     const lengthOnly = kind === "SLEEP_TIME_ONLY";
     const [before, cycles] = [object(object(row["originalSleepResult"])["hypnogram"]), objects(object(row["sleepResult"])["sleepCycles"]).length];
     const [start, end] = [localTime(before["sleepStart"]), localTime(before["sleepEnd"])];
-    const stages = { light: seconds(phases["light"]), deep: seconds(phases["deep"]), rem: seconds(phases["rem"]) };
+    const stages = { light: seconds(phases["light"]), deep: seconds(phases["deep"]), rem: seconds(phases["rem"]), unknown: seconds(phases["unknown"]) };
     return {
       day,
       start: localTime(bed["sleepStart"]),
@@ -245,14 +245,16 @@ function coursesOf(value: unknown, name: string, least: number, most: number): C
 export const readRecharges = (answer: unknown): Found<Recharge> =>
   each(rows(answer, "sleepResultDate", "nightlyRechargeResults", "nightlyRechargeResults"), (row) => {
     const day = dayIn(row["sleepResultDate"]);
+    const [level, hrv, ans] = [between(1, row["recoveryIndicator"], 6), between(1, row["meanNightlyRecoveryRmssd"], 500), between(-15.7, row["ansStatus"], 15.7)];
     return (
       day && {
         day,
-        level: between(1, row["recoveryIndicator"], 6),
+        level,
         against: between(1, row["ansRate"], 5),
         // docs: usually −10 to 10, and up to 15.7
-        ans: between(-15.7, row["ansStatus"], 15.7),
-        hrv: between(1, row["meanNightlyRecoveryRmssd"], 500),
+        // It's made from the HRV: a 0 without any, and without a result, wasn't measured
+        ans: ans === 0 && level === undefined && hrv === undefined ? undefined : ans,
+        hrv,
         usualHrv: between(1, row["meanBaselineRmssd"], 500),
         spread: between(1, row["sdBaselineRmssd"], 200),
         pulse: perMinute(row["meanNightlyRecoveryRri"], 25, 120),

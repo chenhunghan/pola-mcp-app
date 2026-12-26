@@ -4,7 +4,7 @@ import { eachDay, failedLine, lines, number, oddLine, sumOf } from "../say.js";
 import { Tell } from "../tell.js";
 import { activityOf, soFar } from "./activity.js";
 import { hrv, level, LONGEST as RECHARGE_DAYS, recharges } from "./recharge.js";
-import { averages, LONGEST as SLEEP_DAYS, nightsOf, shortNight, sleepDays } from "./sleep.js";
+import { averages, LONGEST as SLEEP_DAYS, nightHint, nightsOf, sleepDays, sleptLines } from "./sleep.js";
 import { bySport, Sports, totals, workouts } from "./workouts.js";
 
 // In one request each, with tomorrow: a traveller's watch can be a day ahead
@@ -23,11 +23,15 @@ async function sleep(call: Call, days: number): Promise<Told> {
   const late = newest < today && (odd ? `Sleep: the newest night that could be read is to ${shortDay(newest, today)}.` : `Sleep: no night to ${shortDay(today, today)} yet, the newest is to ${shortDay(newest, today)}.`);
   // Without one in these days, the newest there is
   const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
-  const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, night: t.got.nights[0] }] : []));
-  const told = nights.map(({ day, night }) => `${days === 1 && day === today ? "Sleep" : `Night to ${shortDay(day, today)}`}: ${night ? shortNight(night) : "Polar gave no details"}.`);
+  const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
+  const told = nights.flatMap((n) => {
+    const name = days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`;
+    return n.night || n.others.length ? sleptLines(name, n, today) : [`${name}: Polar gave no details.`];
+  });
+  const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today));
   const known = nights.flatMap(({ night }) => night ?? []);
   const missing = days - wanted.length;
-  return { lines: [late, ...told, days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(tried.reduce((sum, t) => sum + ("got" in t ? t.got.odd : 0), odd))].filter((l) => l !== undefined && l !== false) };
+  return { lines: [late, ...told, hint, days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(tried.reduce((sum, t) => sum + ("got" in t ? t.got.odd : 0), odd))].filter((l) => l !== undefined && l !== false) };
 }
 
 async function recharge(call: Call, days: number): Promise<Told> {
