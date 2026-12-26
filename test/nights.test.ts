@@ -173,7 +173,7 @@ describe("a night says what its numbers are", () => {
     const h = await having([]);
     const activity = "By the watch's activity the person was asleep for about 6 h 50 min between midnight and noon on 26 Dec, so the night's record may still come.";
     const text = await h.ask("watch_sleep");
-    expect(text.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December yet. The newest record is for 25 December.", activity]);
+    expect(text.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December yet. The newest before it is for 25 December.", activity]);
     expect(text.split("\n")[2]).toMatch(/^Night to Friday 25 December: asleep /);
     expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet, the newest is for 25 Dec.");
     // The same with a record in the list that can't be read: it may be last night's
@@ -186,7 +186,7 @@ describe("a night says what its numbers are", () => {
       return { ...reply, body: JSON.stringify(body) };
     };
     const odd = await h.ask("watch_sleep");
-    expect(odd.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December that could be read. The newest record is for 25 December.", activity.replace(", so the night's record may still come", "")]);
+    expect(odd.split("\n").slice(0, 2)).toEqual(["There's no record of the night to 26 December that could be read. The newest before it is for 25 December.", activity.replace(", so the night's record may still come", "")]);
     expect(odd.split("\n")[2]).toMatch(/^Night to Friday 25 December: asleep /);
     expect(await h.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec that could be read, the newest is for 25 Dec.");
   });
@@ -205,6 +205,37 @@ describe("a night says what its numbers are", () => {
     expect(week[2]).toMatch(/^By the watch's activity .* on 26 Dec/);
     expect(week[3]).toMatch(/^Night to 25 Dec: asleep/);
   });
+  test("a night whose details can't be read says so, before the older ones", async () => {
+    const h = await having([night(TODAY, 1, ZONE)]);
+    h.fake.instead = (r) => (/sleeps/.test(r.path) && r.query.has("features") && r.query.get("from") === TODAY ? { status: 200, body: JSON.stringify({ nightSleeps: [night("2026-12-27", 1, ZONE), { a: 1 }] }) } : undefined);
+    expect(await h.ask("watch_sleep")).toMatch(/^Night to Saturday 26 December: nothing that could be read\./);
+    expect((await h.ask("watch_sleep", { from: "2026-12-24", to: TODAY })).split("\n")[1]).toBe("26 Dec: nothing that could be read.");
+    expect(await h.ask("watch_overview")).toContain("Sleep: nothing that could be read.");
+  });
+  test("nights without a record are counted, also when there's another sleep on their day", async () => {
+    const count = async (h: Here) => (await h.ask("watch_overview", { days: 7 })).match(/Nights without a record: .*/)?.[0];
+    expect(await count(await having([]))).toBe("Nights without a record: 1 of 7.");
+    expect(await count(await having([EVENING()]))).toBe("Nights without a record: 1 of 7.");
+  });
+  test("a sleep of this evening, which Polar counts to tomorrow, doesn't hide last night", async () => {
+    const nap = sleep("2026-12-27", [TODAY, "17:00:00"], [TODAY, "18:45:00"]);
+    const says = "asleep 1 h 40 min, in bed 26 Dec 17:00 – 18:45 (1 h 45 min)";
+    const there = await having([nap, night(TODAY, 1, ZONE)]);
+    there.clock.now = Date.parse("2026-12-26T21:00:00+02:00");
+    expect(await there.ask("watch_sleep")).toMatch(/^Night to Saturday 26 December: asleep (.|\n)*Night to Sunday 27 December: Polar has no record of this night yet\./);
+    expect(await there.ask("watch_sleep")).toContain(says);
+    expect(await there.ask("watch_overview")).not.toContain("no record of the night to 26 Dec");
+    expect(await there.ask("watch_overview", { days: 7 })).not.toContain("Nights without a record");
+    const missing = await having([nap]);
+    missing.clock.now = there.clock.now;
+    expect(await missing.ask("watch_sleep")).toMatch(/^There's no record of the night to 26 December yet\. The newest before it is for 25 December\.\nBy the watch's activity .*\nNight to Friday 25 December: asleep (.|\n)*asleep 1 h 40 min/);
+    expect(await missing.ask("watch_overview")).toContain("Sleep: no record of the night to 26 Dec yet.");
+    expect(await missing.ask("watch_overview", { days: 7 })).toContain("Nights without a record: 1 of 7.");
+    // A traveller's watch can be a day ahead: that one is the newest night
+    const ahead = await having([sleep("2026-12-27", [TODAY, "19:00:00"], ["2026-12-27", "02:00:00"]), night(TODAY, 1, ZONE)]);
+    ahead.clock.now = Date.parse("2026-12-26T21:00:00+02:00");
+    expect(await ahead.ask("watch_sleep")).toMatch(/^Night to Sunday 27 December: asleep 6 h 55 min/);
+  });
   test("the overview asks once for today's activity, for the steps and the night", async () => {
     for (const change of [(d: ReturnType<typeof dataOf>) => void (d.sleeps = []), () => undefined]) {
       const h = await having([], change);
@@ -217,7 +248,7 @@ describe("a night says what its numbers are", () => {
     const h = await having([]);
     h.fake.instead = (r) => (/activity/.test(r.path) ? { status: 429 } : undefined);
     const text = await h.ask("watch_sleep");
-    expect(text).toMatch(/^There's no record of the night to 26 December yet\. The newest record is for 25 December\.\nNight to Friday 25 December: asleep /);
+    expect(text).toMatch(/^There's no record of the night to 26 December yet\. The newest before it is for 25 December\.\nNight to Friday 25 December: asleep /);
     expect(text).not.toContain("By the watch's activity");
   });
   test("no record at all today: the activity helps there too", async () => {

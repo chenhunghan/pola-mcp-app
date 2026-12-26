@@ -23,19 +23,18 @@ async function sleep(call: Call, days: number, active: ReturnType<typeof activit
     return { ...none, lines: [...none.lines, (await nightHint(call, today, odd, active)) ?? ""] };
   }
   const wanted = all.filter((day) => day > addDays(today, -days));
-  const late = newest < today && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}, the newest is for ${shortDay(newest, today)}.`;
   // Without one in these days, the newest there is
   const tried = await eachDay(wanted.length ? wanted : [newest], (day) => nightsOf(call, day));
   const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
-  const told = (some: typeof nights) => some.flatMap((n) => {
-    const name = days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`;
-    return n.night || n.others.length ? sleptLines(name, n, today) : [`${name}: Polar gave no details.`];
-  });
+  const told = (some: typeof nights) => some.flatMap((n) => sleptLines(days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`, n, today));
+  // One for tomorrow can be a sleep of this evening, or the night of a watch that's a day ahead
+  const late = !all.includes(today) && !nights.some((n) => n.day > today && n.night) && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}${newest < today ? `, the newest is for ${shortDay(newest, today)}` : ""}.`;
   const allOdd = nights.reduce((sum, n) => sum + n.odd, odd);
   const hint = !nights.some((n) => n.day >= today && n.night) && !tried.some((t) => "failed" in t && t.day >= today) && (await nightHint(call, today, allOdd, active));
   const known = nights.flatMap(({ night }) => night ?? []);
-  const missing = days - wanted.length;
-  return { lines: [late, ...told(nights.filter((n) => n.day >= today)), hint, ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !odd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
+  // Also a day with only a sleep outside the night
+  const missing = days - wanted.filter((day) => day <= today).length + nights.filter((n) => wanted.includes(n.day) && n.day <= today && !n.night && n.others.length).length;
+  return { lines: [late, ...told(nights.filter((n) => n.day >= today)), hint, ...told(nights.filter((n) => n.day < today)), days > 1 && known.length > 1 && averages(known), days > 1 && missing > 0 && !allOdd && `Nights without a record: ${missing} of ${days}.`, failedLine(tried, today), oddLine(allOdd)].filter((l) => l !== undefined && l !== false) };
 }
 
 async function recharge(call: Call, days: number): Promise<Told> {
