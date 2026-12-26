@@ -18,7 +18,10 @@ async function sleep(call: Call, days: number): Promise<Told> {
   const { today } = call;
   const { items: all, odd } = await sleepDays(call, addDays(today, 2 - SLEEP_DAYS), addDays(today, 1));
   const [newest] = all;
-  if (!newest) return nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
+  if (!newest) {
+    const none = nothing("Sleep", `in the last ${SLEEP_DAYS - 1} days`, odd);
+    return { ...none, lines: [...none.lines, (await nightHint(call, today)) ?? ""] };
+  }
   const wanted = all.filter((day) => day > addDays(today, -days));
   const late = newest < today && (odd ? `Sleep: the newest night that could be read is to ${shortDay(newest, today)}.` : `Sleep: no night to ${shortDay(today, today)} yet, the newest is to ${shortDay(newest, today)}.`);
   // Without one in these days, the newest there is

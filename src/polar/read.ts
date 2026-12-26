@@ -179,14 +179,16 @@ export const readNights = (answer: unknown): Found<Night> =>
     const lengthOnly = kind === "SLEEP_TIME_ONLY";
     const [before, cycles] = [object(object(row["originalSleepResult"])["hypnogram"]), objects(object(row["sleepResult"])["sleepCycles"]).length];
     const [start, end] = [localTime(before["sleepStart"]), localTime(before["sleepEnd"])];
-    const stages = { light: seconds(phases["light"]), deep: seconds(phases["deep"]), rem: seconds(phases["rem"]), unknown: seconds(phases["unknown"]) };
+    const [light, deep, rem, unknown] = [seconds(phases["light"]), seconds(phases["deep"]), seconds(phases["rem"]), seconds(phases["unknown"])];
+    // Three times 0 weren't measured, so then only the unknown part is told
+    const stages = light || deep || rem ? { light, deep, rem, unknown } : unknown ? { light: undefined, deep: undefined, rem: undefined, unknown } : undefined;
     return {
       day,
       start: localTime(bed["sleepStart"]),
       end: localTime(bed["sleepEnd"]),
       // Nobody has a night of 0 minutes: it's what isn't measured
       asleep: seconds(evaluation["asleepDuration"]) || undefined,
-      stages: !lengthOnly && (stages.light || stages.deep || stages.rem) ? stages : undefined,
+      stages: lengthOnly ? undefined : stages,
       awake: lengthOnly ? undefined : (seconds(phases["wake"]) ?? seconds(breaks["totalDuration"])),
       interruptions: lengthOnly ? undefined : between(0, breaks["totalCount"], 1000),
       efficiency: between(1, analysis["efficiencyPercent"], 100),

@@ -56,11 +56,12 @@ const RATINGS: Record<string, string> = { SLEPT_BAD: "bad", SLEPT_QUITE_BAD: "qu
 
 function oneNight(n: Night, today: string): string {
   const { stages } = n;
-  const known = stages && [["Light", stages.light], ["deep", stages.deep], ["REM", stages.rem], ["stage not known", stages.unknown || undefined]].flatMap(([name, value]) => (value === undefined ? [] : [`${name} ${length(Number(value))}`]));
+  const known = stages && [["light", stages.light], ["deep", stages.deep], ["REM", stages.rem], ["stage not known", stages.unknown || undefined]].flatMap(([name, value]) => (value === undefined ? [] : [`${name} ${length(Number(value))}`]));
   const awake = n.awake !== undefined && `awake ${length(n.awake)}${n.interruptions === undefined ? "" : ` in ${count(n.interruptions, "interruption")}`}`;
+  const sentence = (text: string) => `${text[0]?.toUpperCase()}${text.slice(1)}.`;
   return lines(
     `${asleep(n, today)}.${n.score === undefined ? "" : ` Score ${number(n.score)} of 100.`}`,
-    n.lengthOnly ? "Polar measured only the length of this sleep, no stages." : known ? `${parts(...known, awake)}.` : `Polar gave no stages for this sleep.${awake ? ` ${awake[0]!.toUpperCase()}${awake.slice(1)}.` : ""}`,
+    n.lengthOnly ? "Polar measured only the length of this sleep, no stages." : known ? sentence(parts(...known, awake)) : `Polar gave no stages for this sleep.${awake ? ` ${sentence(awake)}` : ""}`,
     [n.efficiency !== undefined && `Efficiency ${number(n.efficiency)} %.`, n.goal !== undefined && `Goal ${length(n.goal)}.`, n.rating && `The person rated it: ${RATINGS[n.rating] ?? plain(n.rating)}.`].filter(Boolean).join(" "),
     [n.against !== undefined && n.score !== undefined && `The score is ${AGAINST[Math.round(n.against) - 1]} the person's usual.`, n.scores.length > 0 && `Its parts, of 100 each: ${n.scores.map(([name, value]) => `${name} ${number(value)}`).join(", ")}.`].filter(Boolean).join(" "),
     [n.continuity !== undefined && `Continuity ${fixed(n.continuity)} of 5.`, n.long !== undefined && `Long interruptions: ${n.long || "none"}.`, n.cycles !== undefined && `${count(n.cycles, "sleep cycle")}.`].filter(Boolean).join(" "),
@@ -96,10 +97,11 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
   if (!period) {
     const { items, odd } = await sleepDays(call, addDays(today, 2 - LONGEST), addDays(today, 1));
     const [newest] = items;
-    if (!newest) return lines(noneFor("sleep", odd, `in the last ${LONGEST - 1} days`), oddLine(odd));
-    const hint = newest < today && (await nightHint(call, today));
+    if (!newest) return lines(noneFor("sleep", odd, `in the last ${LONGEST - 1} days`), await nightHint(call, today), oddLine(odd));
+    // The night first: a limit that the activity meets would take it away
+    const night = await details(call, newest, odd);
     const late = newest < today && (odd ? "This is the newest night that could be read." : `There's no night to ${longDay(today, today)} yet: this is the newest at Polar.`);
-    return lines(await details(call, newest, odd), late, hint);
+    return lines(night, late, newest < today && (await nightHint(call, today)));
   }
   const { items: days, odd } = await sleepDays(call, period.from, period.last);
   const asked = daysOf(period).length;

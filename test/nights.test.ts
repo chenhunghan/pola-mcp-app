@@ -122,6 +122,31 @@ describe("a night says what its numbers are", () => {
     one["sleepEvaluation"].phaseDurations.unknown = "5400s";
     expect(await (await having([one])).ask("watch_sleep")).toMatch(/Light .*, stage not known 1 h 30 min, awake/);
   });
+  test("a sleep whose stages are all unknown isn't told as one without any", async () => {
+    for (const none of ["0s", null]) {
+      const one = sleep(TODAY, ["2026-12-25", "21:10:00"], [TODAY, "09:05:00"], true);
+      one["sleepEvaluation"].phaseDurations = { wake: "300s", rem: none, light: none, deep: none, unknown: "5400s" };
+      const text = await (await having([one])).ask("watch_sleep");
+      expect(text).toContain("\nStage not known 1 h 30 min, awake 5 min in 4 interruptions.");
+      expect(text).not.toMatch(/gave no stages|Light|(?<!\d)0 min/);
+    }
+  });
+  test("no sleep at all at Polar: the activity helps there too", async () => {
+    const h = await having([], (d) => (d.sleeps = []));
+    for (const [tool, none] of [["watch_sleep", "Polar has no sleep in the last 29 days."], ["watch_overview", "Sleep: none in the last 29 days."]] as const) {
+      const text = await h.ask(tool);
+      expect(text, tool).toContain(none);
+      expect(text, tool).toContain("asleep for about 6 h 50 min between midnight and noon on 26 Dec");
+    }
+  });
+  test("a limit that only the activity meets doesn't take the newest night away", async () => {
+    const h = await having([]);
+    h.fake.instead = (r) => (/activity/.test(r.path) ? { status: 429 } : undefined);
+    const text = await h.ask("watch_sleep");
+    expect(text).toMatch(/^Night to Friday 25 December: asleep /);
+    expect(text).toContain("There's no night to 26 December yet: this is the newest at Polar.");
+    expect(text).not.toContain("By the watch's activity");
+  });
   test("no record at all today: the activity helps there too", async () => {
     const h = await having([]);
     for (const [tool, args] of [["watch_sleep"], ["watch_sleep", { from: TODAY, to: TODAY }], ["watch_sleep", { from: "2026-12-24", to: TODAY }], ["watch_overview"]] as [string, Json?][]) expect(await h.ask(tool, args), `${tool} ${JSON.stringify(args)}`).toContain("asleep for about 6 h 50 min between midnight and noon on 26 Dec");
