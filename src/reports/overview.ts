@@ -27,7 +27,7 @@ async function sleep(call: Call, days: number, active: ReturnType<typeof activit
   const before = all.find((day) => day <= today);
   const tried = await eachDay(before && !wanted.includes(before) ? [...wanted, before] : wanted, (day) => nightsOf(call, day));
   const nights = tried.flatMap((t) => ("got" in t ? [{ day: t.day, ...t.got }] : []));
-  const told = (some: typeof nights) => some.flatMap((n) => sleptLines(days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`, n, today));
+  const told = (some: typeof nights) => some.flatMap((n) => sleptLines(days === 1 && n.day === today ? "Sleep" : `Night to ${shortDay(n.day, today)}`, n, today, odd));
   // Or the night of a watch that's a day ahead
   const late = !all.includes(today) && !nights.some((n) => n.day > today && n.night) && `Sleep: ${noRecord(`the night to ${shortDay(today, today)}`, today, today, odd)}${before ? `, the newest before it is for ${shortDay(before, today)}` : ""}.`;
   const allOdd = nights.reduce((sum, n) => sum + n.odd, odd);

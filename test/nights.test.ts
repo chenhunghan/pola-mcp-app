@@ -212,6 +212,24 @@ describe("a night says what its numbers are", () => {
     expect((await h.ask("watch_sleep", { from: "2026-12-24", to: TODAY })).split("\n")[1]).toBe("26 Dec: nothing that could be read.");
     expect(await h.ask("watch_overview")).toContain("Sleep: nothing that could be read.");
   });
+  test("a record of the list that can't be read may be last night's", async () => {
+    const h = await having([EVENING()]);
+    const give = h.fake.answer.bind(h.fake);
+    h.fake.answer = async (r) => {
+      const reply = await give(r);
+      if (typeof reply === "string" || !/sleeps/.test(r.path) || r.query.has("features")) return reply;
+      const body = JSON.parse(reply.body ?? "{}");
+      body.nightSleeps.push({ a: 1 });
+      return { ...reply, body: JSON.stringify(body) };
+    };
+    for (const [tool, args] of [["watch_sleep", { from: "2026-12-25", to: TODAY }], ["watch_overview"], ["watch_overview", { days: 7 }]] as [string, Json?][]) expect(await h.ask(tool, args), tool).toMatch(/: no record of the night that could be read\. Outside the night: asleep/);
+  });
+  test("a sleep of this evening that can't be loaded doesn't take last night away", async () => {
+    const h = await having([sleep("2026-12-27", [TODAY, "17:00:00"], [TODAY, "18:45:00"]), night(TODAY, 1, ZONE)]);
+    h.clock.now = Date.parse("2026-12-26T21:00:00+02:00");
+    h.fake.instead = (r) => (/sleeps/.test(r.path) && r.query.has("features") && r.query.get("from") === "2026-12-27" ? { status: 500 } : undefined);
+    expect(await h.ask("watch_sleep")).toMatch(/^Night to Saturday 26 December: asleep (.|\n)*\nCouldn't be loaded: 27 Dec\. Polar has a problem/);
+  });
   test("nights without a record are counted, also when there's another sleep on their day", async () => {
     const count = async (h: Here) => (await h.ask("watch_overview", { days: 7 })).match(/Nights without a record: .*/)?.[0];
     expect(await count(await having([]))).toBe("Nights without a record: 1 of 7.");

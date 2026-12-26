@@ -2,6 +2,7 @@ import { addDays, daysOf, longDay, longSpan, type Period, shortDay, weekday } fr
 import type { Call } from "../polar/client.js";
 import { type Found, type Night, readNights, readSleepDays } from "../polar/read.js";
 import { AGAINST } from "./recharge.js";
+import { Tell } from "../tell.js";
 import { type activityOf, asleepByNoon } from "./activity.js";
 import { averageOf, count, eachDay, failedLine, fixed, helpWithReason, inPieces, length, lines, noneFor, noneRecorded, number, oddLine, parts, plain, tooOld } from "../say.js";
 
@@ -80,10 +81,10 @@ export const noRecord = (what: string, day: string, today: string, odd: number):
 export const isEvening = ({ day, night }: { day: string; night: Night | undefined }, today: string): boolean => day > today && !night;
 /** Of a day that the list has, and whose details hold no sleep */
 const noDetails = (odd: number): string => (odd ? "nothing that could be read." : "Polar lists it, but gave no details.");
-/** One line for each sleep of a day */
-export function sleptLines(name: string, { day, night, others, odd }: Slept & { day: string; odd: number }, today: string): string[] {
+/** One line for each sleep of a day. `listOdd`: how many of the list couldn't be read. One of them may be this night */
+export function sleptLines(name: string, { day, night, others, odd }: Slept & { day: string; odd: number }, today: string, listOdd: number): string[] {
   // Tomorrow's night isn't missing: it's still to come
-  const told = others.map(({ sleep, outside }, i) => `${name}${night || i || day > today ? (outside ? ", outside the night" : ", another sleep") : `: ${noRecord("the night", day, today, odd)}. Outside the night`}: ${shortNight(sleep, today)}.`);
+  const told = others.map(({ sleep, outside }, i) => `${name}${night || i || day > today ? (outside ? ", outside the night" : ", another sleep") : `: ${noRecord("the night", day, today, odd + listOdd)}. Outside the night`}: ${shortNight(sleep, today)}.`);
   if (!night && !told.length) return [`${name}: ${noDetails(odd)}`];
   return night ? [`${name}: ${shortNight(night, today)}.`, ...told] : told;
 }
@@ -110,9 +111,15 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
     // A sleep of this evening counts to tomorrow. It mustn't hide last night
     let evening: string | undefined;
     if (newest > today) {
-      const slept = await nightsOf(call, newest, MORE);
-      evening = await details(call, newest, odd, slept);
-      if (slept.night) return evening;
+      const [slept] = await Promise.allSettled([nightsOf(call, newest, MORE)]);
+      if (slept.status === "fulfilled") {
+        evening = await details(call, newest, odd, slept.value);
+        if (slept.value.night) return evening;
+      } else {
+        // It's only an extra beside last night
+        if (!(slept.reason instanceof Tell) || !items[1]) throw slept.reason;
+        evening = failedLine([{ day: newest, failed: slept.reason }], today);
+      }
       newest = items[1];
     }
     // The night first: a limit that the activity meets would take it away
@@ -133,7 +140,7 @@ export async function sleepReport(call: Call, period: Period | undefined): Promi
   const main = got.flatMap((g) => g.night ?? []);
   const allOdd = got.reduce((sum, g) => sum + g.odd, odd);
   const lacks = missing.includes(today) || got.some((g) => g.day === today && !g.night);
-  const told = (some: typeof got) => some.flatMap((g) => sleptLines(shortDay(g.day, today), g, today));
+  const told = (some: typeof got) => some.flatMap((g) => sleptLines(shortDay(g.day, today), g, today, odd));
   return lines(
     `Nights to ${longSpan(period, today)}, by the day of waking:`,
     // What's missing of last night first, or an older one passes for it
